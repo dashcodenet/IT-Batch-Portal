@@ -242,7 +242,12 @@ const Ui = {
 
         const applyLayout = () => {
             const isMobile = window.innerWidth <= 640;
-            const stepX = isMobile ? 42 : 52;
+            // عرض البطاقة الأساسية بالبكسل (يتوافق مع min(400px,72vw) في الـ CSS)
+            const cardW = Math.min(400, window.innerWidth * 0.72);
+            // المسافة بين مركز البطاقة الأمامية ومركز البطاقة الجانبية
+            const step1 = isMobile ? cardW * 0.52 : cardW * 0.60;
+            const step2 = isMobile ? cardW * 0.90 : cardW * 1.05;
+            const step3 = isMobile ? cardW * 1.15 : cardW * 1.30;
 
             slides.forEach((slide, idx) => {
                 const offset = getWrappedOffset(idx);
@@ -253,25 +258,25 @@ const Ui = {
                 slide.setAttribute('aria-current', isActive ? 'true' : 'false');
 
                 if (isActive) {
-                    slide.style.transform = 'translate3d(0, 0, 0) scale(1) rotateY(0deg)';
+                    slide.style.transform = 'translate3d(0px, 0px, 0px) scale(1) rotateY(0deg)';
                     slide.style.opacity = '1';
                     slide.style.zIndex = '30';
                     slide.style.pointerEvents = 'auto';
                 } else if (absOffset === 1) {
                     const dir = offset > 0 ? 1 : -1;
-                    slide.style.transform = `translate3d(${dir * stepX}%, 0, -130px) scale(0.84) rotateY(${-dir * 18}deg)`;
-                    slide.style.opacity = '0.72';
+                    slide.style.transform = `translate3d(${dir * step1}px, 0px, -180px) scale(0.82) rotateY(${-dir * 22}deg)`;
+                    slide.style.opacity = '0.70';
                     slide.style.zIndex = '20';
                     slide.style.pointerEvents = 'auto';
                 } else if (absOffset === 2) {
                     const dir = offset > 0 ? 1 : -1;
-                    slide.style.transform = `translate3d(${dir * (stepX * 1.75)}%, 0, -240px) scale(0.68) rotateY(${-dir * 26}deg)`;
-                    slide.style.opacity = '0.34';
+                    slide.style.transform = `translate3d(${dir * step2}px, 0px, -300px) scale(0.65) rotateY(${-dir * 30}deg)`;
+                    slide.style.opacity = '0.35';
                     slide.style.zIndex = '10';
                     slide.style.pointerEvents = 'auto';
                 } else {
                     const dir = offset > 0 ? 1 : -1;
-                    slide.style.transform = `translate3d(${dir * (stepX * 2.1)}%, 0, -320px) scale(0.55) rotateY(${-dir * 30}deg)`;
+                    slide.style.transform = `translate3d(${dir * step3}px, 0px, -400px) scale(0.52) rotateY(${-dir * 35}deg)`;
                     slide.style.opacity = '0';
                     slide.style.zIndex = '1';
                     slide.style.pointerEvents = 'none';

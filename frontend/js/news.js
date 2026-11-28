@@ -1,8 +1,6 @@
 /**
  * News.js - Logic for News page (Universal & Mobile Friendly)
  */
-let cachedNewsData = null;
-
 document.addEventListener('DOMContentLoaded', async () => {
     ErrorHandler.init();
     await I18n.init();
@@ -10,49 +8,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     LangSwitcher.init();
 
     loadNews();
-
-    window.addEventListener('languageChanged', () => {
-        if (cachedNewsData !== null) {
-            updateNewsLocale();
-        }
-    });
 });
-
-function updateNewsLocale() {
-    const grid = document.getElementById('news-grid');
-    if (!grid || !cachedNewsData) return;
-
-    if (cachedNewsData.length === 0) {
-        const emptyText = grid.querySelector('p');
-        if (emptyText) emptyText.textContent = I18n.currentLang === 'ar' ? 'لا توجد أخبار حالياً' : 'No news available';
-        return;
-    }
-
-    const isAr = I18n.currentLang === 'ar';
-    grid.querySelectorAll('.news-card[data-news-index]').forEach(card => {
-        const item = cachedNewsData[Number(card.dataset.newsIndex)];
-        if (!item) return;
-
-        const titleText = isAr ? item.titleAr : item.titleEn;
-        const bodyText = isAr ? item.bodyAr : item.bodyEn;
-        const titleEl = card.querySelector('.news-title');
-        const bodyEl = card.querySelector('.news-body');
-        const imgEl = card.querySelector('.news-image');
-        const pinnedTextEl = card.querySelector('.badge-pinned-text');
-
-        if (titleEl) titleEl.textContent = titleText;
-        if (bodyEl) bodyEl.textContent = bodyText;
-        if (imgEl) imgEl.alt = titleText || '';
-        if (pinnedTextEl) pinnedTextEl.textContent = I18n.t('common.pinned');
-    });
-}
 
 async function loadNews() {
     const grid = document.getElementById('news-grid');
     grid.innerHTML = `<div class="skeleton" style="height:300px;"></div><div class="skeleton" style="height:300px;"></div>`;
 
     const newsData = await Api.getNews();
-    cachedNewsData = Array.isArray(newsData) ? newsData : [];
 
     if (!newsData || newsData.length === 0) {
         grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--color-text-muted);">
@@ -65,29 +27,21 @@ async function loadNews() {
 
     grid.innerHTML = '';
 
-    newsData.forEach((news, index) => {
-        const isPinned = news.pinned ? `<span class="badge badge-gold"><i data-lucide="pin" style="width:12px;height:12px;"></i> <span class="badge-pinned-text">${I18n.t('common.pinned')}</span></span>` : '';
+    newsData.forEach(news => {
+        const isPinned = news.pinned ? `<span class="badge badge-gold"><i data-lucide="pin" style="width:12px;height:12px;"></i> ${I18n.t('common.pinned')}</span>` : '';
         
         const card = document.createElement('div');
         card.className = 'card card-hover news-card';
-        card.dataset.newsIndex = String(index);
         
-        const titleText = I18n.currentLang === 'ar' ? news.titleAr : news.titleEn;
-        const safeAlt = String(titleText || '').replace(/"/g, '&quot;');
-        const imageHtml = news.imageUrl ? `
-            <div class="news-image-wrapper">
-                <img src="${news.imageUrl}" alt="" aria-hidden="true" class="news-image-bg" onerror="this.style.display='none'">
-                <img src="${news.imageUrl}" alt="${safeAlt}" class="news-image" onerror="this.closest('.news-image-wrapper').style.display='none'">
-            </div>
-        ` : '';
-
         card.innerHTML = `
-            ${imageHtml}
+            <div class="news-image-wrapper" style="cursor: pointer; overflow: hidden; border-radius: var(--radius-md); margin-bottom: var(--space-4);">
+                ${news.imageUrl ? `<img src="${news.imageUrl}" alt="${news.titleAr}" class="news-image" style="width: 100%; height: 200px; object-fit: cover; transition: transform 0.3s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'" onerror="this.style.display='none'">` : ''}
+            </div>
             <div class="news-meta">
                 ${isPinned}
                 <span><i data-lucide="calendar" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"></i> ${news.date || ''}</span>
             </div>
-            <h3 class="news-title">${titleText}</h3>
+            <h3 class="news-title">${I18n.currentLang === 'ar' ? news.titleAr : news.titleEn}</h3>
             <p class="news-body">${I18n.currentLang === 'ar' ? news.bodyAr : news.bodyEn}</p>
         `;
 
@@ -95,8 +49,8 @@ async function loadNews() {
         const imgWrapper = card.querySelector('.news-image-wrapper');
         if (imgWrapper && news.imageUrl) {
             imgWrapper.addEventListener('click', () => {
-                const currentTitle = I18n.currentLang === 'ar' ? news.titleAr : news.titleEn;
-                PreviewManager.open(news.imageUrl, news.imageUrl, currentTitle, 'photo', 'image.jpg');
+                // تمرير رابط المعاينة، رابط التحميل (نفس الرابط هنا)، العنوان، والنوع
+                PreviewManager.open(news.imageUrl, news.imageUrl, news.titleAr, 'photo', 'image.jpg');
             });
         }
 

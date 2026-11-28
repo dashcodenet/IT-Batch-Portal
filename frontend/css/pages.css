@@ -432,9 +432,12 @@
    ========================================================================== */
 .news-slider-wrapper {
     width: 100%;
-    overflow: hidden;
+    /* جرب clip بدل overflow: hidden لإظهار تأثير 3D مع إخفاء ما هو خارج البطاقة */
+    overflow: visible;
     position: relative;
-    padding: var(--space-4) 0 var(--space-2);
+    padding: var(--space-6) 0 var(--space-3);
+    /* نقطع فقط ما يخرج رأسياً */
+    clip-path: inset(-40px 0px -40px 0px);
 }
 
 .news-coverflow-stage {
@@ -444,8 +447,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    perspective: 1200px;
-    transform-style: preserve-3d;
+    /* perspective على العنصر الأب مباشرةً */
+    perspective: 1100px;
+    perspective-origin: 50% 50%;
     touch-action: pan-y;
     user-select: none;
 }
@@ -456,19 +460,20 @@
 
 .news-slide {
     position: absolute;
-    width: min(440px, 78vw);
-    height: 290px;
+    width: min(400px, 72vw);
+    height: 280px;
     border-radius: var(--radius-lg);
     overflow: hidden;
     border: 1px solid rgba(148, 163, 184, 0.24);
     background: linear-gradient(145deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.94));
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
     cursor: pointer;
-    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-                opacity 0.55s ease,
+    transform-style: preserve-3d;
+    transition: transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1),
+                opacity 0.5s ease,
                 border-color 0.3s ease,
                 box-shadow 0.4s ease,
-                filter 0.45s ease;
+                filter 0.4s ease;
     will-change: transform, opacity;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;

@@ -40,6 +40,7 @@ exports.handler = async (event, context) => {
       headers: {
         'Content-Type': contentType,
         'Content-Disposition': `${disposition}; filename*=UTF-8''${safeFileName}`,
+        'Cache-Control': mode === 'download' ? 'no-store' : 'public, max-age=1800',
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Expose-Headers': 'Content-Disposition'
       },

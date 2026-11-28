@@ -3,9 +3,33 @@
  * النسخة النهائية: حل جذري لمشكلة الفراغات والالتفاف اللانهائي (RTL & LTR)
  */
 const Ui = {
-    animationFrameId: null,
-    isAnimating: false,
+    sliderAutoTimer: null,
     sliderObserver: null,
+    sliderAbortController: null,
+
+    escapeAttr(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    },
+
+    cleanupNewsSlider() {
+        if (this.sliderAutoTimer) {
+            clearInterval(this.sliderAutoTimer);
+            this.sliderAutoTimer = null;
+        }
+        if (this.sliderObserver) {
+            this.sliderObserver.disconnect();
+            this.sliderObserver = null;
+        }
+        if (this.sliderAbortController) {
+            this.sliderAbortController.abort();
+            this.sliderAbortController = null;
+        }
+    },
 
     el(tag, className = '', innerHTML = '') {
         const element = document.createElement(tag);
@@ -75,15 +99,7 @@ const Ui = {
         const container = document.getElementById(containerId);
         if (!container) return;
 
-        if (this.animationFrameId) {
-            cancelAnimationFrame(this.animationFrameId);
-            this.animationFrameId = null;
-        }
-        if (this.sliderObserver) {
-            this.sliderObserver.disconnect();
-            this.sliderObserver = null;
-        }
-        this.isAnimating = false;
+        this.cleanupNewsSlider();
 
         if (!imagesData || imagesData.length === 0) {
             container.innerHTML = `<p style="text-align:center;color:var(--color-text-muted);width:100%;">${I18n.currentLang === 'ar' ? 'لا توجد تعميمات حالياً' : 'No announcements currently'}</p>`;
@@ -91,186 +107,297 @@ const Ui = {
         }
 
         const totalImages = imagesData.length;
-        let allImages = [];
+        const isAr = I18n.currentLang === 'ar';
+        const errorLabel = isAr ? 'تعذر تحميل الصورة' : 'Image unavailable';
 
-        if (totalImages === 1) {
-            allImages = [imagesData[0]];
-        } else {
-            allImages = [
-                ...imagesData, ...imagesData, ...imagesData,
-                ...imagesData, ...imagesData, ...imagesData
-            ];
-        }
-
-        let html = `<div class="news-slider ${totalImages === 1 ? 'single-slide' : ''}" dir="ltr">`;
-        allImages.forEach(img => {
-            const safeName = String(img.name || 'image').replace(/'/g, "\\'");
+        let html = `<div class="news-coverflow-stage ${totalImages === 1 ? 'single-mode' : ''}" dir="ltr">`;
+        imagesData.forEach((img, index) => {
+            const rawName = String(img.name || '').trim();
+            const displayName = rawName.replace(/\.[^.]+$/, '');
+            const safeName = this.escapeAttr(rawName || 'image');
+            const safeCaption = this.escapeAttr(displayName);
             const previewUrl = img.previewUrl || img.imageUrl || '';
             const downloadUrl = img.downloadUrl || (previewUrl ? previewUrl.replace('mode=preview', 'mode=download') : '');
+
             html += `
-                <div class="news-slide" data-url="${previewUrl}" data-download="${downloadUrl}" data-name="${safeName}">
-                    <img src="${img.imageUrl}" alt="${safeName}" loading="eager" decoding="async" onerror="this.style.opacity='0';">
+                <div class="news-slide ${index === 0 ? 'is-active' : ''}" role="button" tabindex="0"
+                     data-index="${index}"
+                     data-url="${this.escapeAttr(previewUrl)}"
+                     data-download="${this.escapeAttr(downloadUrl)}"
+                     data-name="${safeName}">
+                    <img class="news-slide-bg" src="${this.escapeAttr(img.imageUrl)}" alt="" aria-hidden="true" loading="eager" decoding="async">
+                    <img class="news-slide-img" src="${this.escapeAttr(img.imageUrl)}" alt="${safeName}" loading="eager" decoding="async">
+                    <div class="news-slide-badge" aria-hidden="true"><i data-lucide="maximize-2"></i></div>
+                    ${safeCaption ? `<div class="news-slide-caption">${safeCaption}</div>` : ''}
+                    <div class="news-slide-fallback">
+                        <i data-lucide="image-off" style="width:32px;height:32px;opacity:0.6;"></i>
+                        <span>${errorLabel}</span>
+                    </div>
                 </div>
             `;
         });
         html += `</div>`;
 
-        container.innerHTML = html;
-
-        const slider = container.querySelector('.news-slider');
-        const slides = slider.querySelectorAll('.news-slide');
-
-        if (totalImages === 1) {
-            slider.style.justifyContent = 'center';
-            slider.style.pointerEvents = 'auto';
-        } else {
-            this.init3DSlider(container, totalImages, allImages.length);
+        if (totalImages > 1) {
+            html += `
+                <button type="button" class="news-slider-nav prev" aria-label="${isAr ? 'السابق' : 'Previous'}">
+                    <i data-lucide="chevron-left"></i>
+                </button>
+                <button type="button" class="news-slider-nav next" aria-label="${isAr ? 'التالي' : 'Next'}">
+                    <i data-lucide="chevron-right"></i>
+                </button>
+                <div class="news-slider-dots" role="tablist">
+                    ${imagesData.map((_, i) => `
+                        <button type="button" class="news-slider-dot ${i === 0 ? 'active' : ''}"
+                                data-index="${i}"
+                                aria-label="${isAr ? `صورة ${i + 1}` : `Slide ${i + 1}`}"></button>
+                    `).join('')}
+                </div>
+            `;
         }
 
+        container.innerHTML = html;
+
+        if (window.lucide) lucide.createIcons({ root: container });
+
+        const stage = container.querySelector('.news-coverflow-stage');
+        const slides = Array.from(stage.querySelectorAll('.news-slide'));
+
         slides.forEach(slide => {
-            let pointerStartX = 0;
-            let pointerStartY = 0;
+            const mainImg = slide.querySelector('.news-slide-img');
+            const bgImg = slide.querySelector('.news-slide-bg');
+            if (mainImg) {
+                mainImg.addEventListener('error', () => slide.classList.add('is-error'));
+            }
+            if (bgImg) {
+                bgImg.addEventListener('error', () => { bgImg.style.display = 'none'; });
+            }
+        });
 
-            slide.addEventListener('pointerdown', (e) => {
-                pointerStartX = e.clientX;
-                pointerStartY = e.clientY;
-            });
+        this.initCoverflowSlider(container, stage, slides);
+    },
 
-            slide.addEventListener('click', (e) => {
-                const distX = Math.abs(e.clientX - pointerStartX);
-                const distY = Math.abs(e.clientY - pointerStartY);
+    updateNewsSliderLocale(containerId) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
 
-                if (distX < 5 && distY < 5) {
-                    const url = slide.getAttribute('data-url');
-                    const downloadUrl = slide.getAttribute('data-download');
-                    const name = slide.getAttribute('data-name');
+        const isAr = I18n.currentLang === 'ar';
+        const prevBtn = container.querySelector('.news-slider-nav.prev');
+        const nextBtn = container.querySelector('.news-slider-nav.next');
+        if (prevBtn) prevBtn.setAttribute('aria-label', isAr ? 'السابق' : 'Previous');
+        if (nextBtn) nextBtn.setAttribute('aria-label', isAr ? 'التالي' : 'Next');
 
-                    if (typeof PreviewManager !== 'undefined') {
-                        PreviewManager.open(url, downloadUrl, name, 'photo', name);
-                    }
-                }
-            });
+        container.querySelectorAll('.news-slider-dot').forEach((dot, i) => {
+            dot.setAttribute('aria-label', isAr ? `صورة ${i + 1}` : `Slide ${i + 1}`);
+        });
+
+        const errorLabel = isAr ? 'تعذر تحميل الصورة' : 'Image unavailable';
+        container.querySelectorAll('.news-slide-fallback span').forEach(span => {
+            span.textContent = errorLabel;
         });
     },
 
-    init3DSlider(container, totalImages, totalSlides) {
-        const slider = container.querySelector('.news-slider');
-        if (!slider) return;
+    initCoverflowSlider(container, stage, slides) {
+        const total = slides.length;
+        if (total === 0) return;
 
-        const slides = slider.querySelectorAll('.news-slide');
-        if (slides.length === 0) return;
-
-        const getSetWidth = () => {
-            const firstSlide = slides[0];
-            const rect = firstSlide.getBoundingClientRect();
-            const slideWidth = rect.width || firstSlide.offsetWidth || 260;
-            const gap = parseFloat(window.getComputedStyle(slider).gap) || 0;
-            return (slideWidth + gap) * totalImages;
+        const openSlidePreview = (slide) => {
+            const url = slide.getAttribute('data-url');
+            const downloadUrl = slide.getAttribute('data-download');
+            const name = slide.getAttribute('data-name');
+            if (typeof PreviewManager !== 'undefined' && url) {
+                PreviewManager.open(url, downloadUrl, name, 'photo', name);
+            }
         };
 
-        let setWidth = getSetWidth();
-        let isDragging = false;
-        let startX = 0;
-        const autoScrollSpeed = 0.5;
-        let baseTranslate = -2 * setWidth;
+        if (total === 1) {
+            const onlySlide = slides[0];
+            onlySlide.style.transform = 'translate3d(0, 0, 0) scale(1)';
+            onlySlide.style.opacity = '1';
+            onlySlide.style.zIndex = '30';
+            onlySlide.addEventListener('click', () => openSlidePreview(onlySlide));
+            onlySlide.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openSlidePreview(onlySlide);
+                }
+            });
+            return;
+        }
 
-        const onResize = () => {
-            const prevSetWidth = setWidth || 1;
-            const ratio = baseTranslate / prevSetWidth;
-            setWidth = getSetWidth();
-            baseTranslate = ratio * setWidth;
+        this.sliderAbortController = new AbortController();
+        const { signal } = this.sliderAbortController;
+        const dots = Array.from(container.querySelectorAll('.news-slider-dot'));
+        let activeIndex = 0;
+        let isPaused = false;
+        let isVisible = true;
+
+        const getWrappedOffset = (index) => {
+            let offset = index - activeIndex;
+            const half = total / 2;
+            while (offset > half) offset -= total;
+            while (offset <= -half) offset += total;
+            return offset;
         };
-        window.addEventListener('resize', onResize);
 
-        slider.addEventListener('pointerdown', (e) => {
-            isDragging = true;
-            startX = e.clientX - baseTranslate;
-            slider.style.cursor = 'grabbing';
-        });
+        const applyLayout = () => {
+            const isMobile = window.innerWidth <= 640;
+            const stepX = isMobile ? 42 : 52;
 
-        window.addEventListener('pointermove', (e) => {
-            if (!isDragging) return;
-            baseTranslate = e.clientX - startX;
-        });
+            slides.forEach((slide, idx) => {
+                const offset = getWrappedOffset(idx);
+                const absOffset = Math.abs(offset);
+                const isActive = offset === 0;
 
-        window.addEventListener('pointerup', () => {
-            if (isDragging) {
-                isDragging = false;
-                slider.style.cursor = 'grab';
-            }
-        });
+                slide.classList.toggle('is-active', isActive);
+                slide.setAttribute('aria-current', isActive ? 'true' : 'false');
 
-        slider.addEventListener('dragstart', (e) => e.preventDefault());
-        slider.style.cursor = 'grab';
-        slides.forEach(slide => {
-            slide.style.transition = 'none';
-        });
-
-        const updateAnimation = () => {
-            if (!setWidth) setWidth = getSetWidth();
-
-            if (!isDragging && setWidth > 0) {
-                const isRTL = document.documentElement.dir === 'rtl' || document.body.dir === 'rtl';
-                baseTranslate += isRTL ? autoScrollSpeed : -autoScrollSpeed;
-            }
-
-            if (setWidth > 0) {
-                while (baseTranslate > -1 * setWidth) {
-                    baseTranslate -= setWidth;
+                if (isActive) {
+                    slide.style.transform = 'translate3d(0, 0, 0) scale(1) rotateY(0deg)';
+                    slide.style.opacity = '1';
+                    slide.style.zIndex = '30';
+                    slide.style.pointerEvents = 'auto';
+                } else if (absOffset === 1) {
+                    const dir = offset > 0 ? 1 : -1;
+                    slide.style.transform = `translate3d(${dir * stepX}%, 0, -130px) scale(0.84) rotateY(${-dir * 18}deg)`;
+                    slide.style.opacity = '0.72';
+                    slide.style.zIndex = '20';
+                    slide.style.pointerEvents = 'auto';
+                } else if (absOffset === 2) {
+                    const dir = offset > 0 ? 1 : -1;
+                    slide.style.transform = `translate3d(${dir * (stepX * 1.75)}%, 0, -240px) scale(0.68) rotateY(${-dir * 26}deg)`;
+                    slide.style.opacity = '0.34';
+                    slide.style.zIndex = '10';
+                    slide.style.pointerEvents = 'auto';
+                } else {
+                    const dir = offset > 0 ? 1 : -1;
+                    slide.style.transform = `translate3d(${dir * (stepX * 2.1)}%, 0, -320px) scale(0.55) rotateY(${-dir * 30}deg)`;
+                    slide.style.opacity = '0';
+                    slide.style.zIndex = '1';
+                    slide.style.pointerEvents = 'none';
                 }
-                while (baseTranslate < -4 * setWidth) {
-                    baseTranslate += setWidth;
-                }
-            }
-
-            slider.style.transform = `translate3d(${baseTranslate}px, 0, 0)`;
-
-            const containerRect = container.getBoundingClientRect();
-            const containerCenter = containerRect.left + containerRect.width / 2;
-            const maxDistance = containerRect.width / 2;
-
-            slides.forEach(slide => {
-                const rect = slide.getBoundingClientRect();
-                const slideCenter = rect.left + rect.width / 2;
-                const distance = slideCenter - containerCenter;
-
-                let factor = maxDistance > 0 ? Math.abs(distance) / maxDistance : 0;
-                if (factor > 1) factor = 1;
-
-                const opacity = 1 - (factor * 0.7);
-                const scale = 1 - (factor * 0.15);
-                const rotateDir = distance > 0 ? 1 : -1;
-                const rotateY = rotateDir * (factor * 35);
-
-                slide.style.opacity = opacity;
-                slide.style.transform = `perspective(1000px) rotateY(${rotateY}deg) scale(${scale})`;
-                slide.style.zIndex = Math.round((1 - factor) * 100);
             });
 
-            if (Ui.isAnimating) {
-                Ui.animationFrameId = requestAnimationFrame(updateAnimation);
-            }
+            dots.forEach((dot, idx) => {
+                dot.classList.toggle('active', idx === activeIndex);
+            });
         };
+
+        const goTo = (index) => {
+            activeIndex = ((index % total) + total) % total;
+            applyLayout();
+        };
+
+        const startAutoRotate = () => {
+            if (this.sliderAutoTimer) clearInterval(this.sliderAutoTimer);
+            this.sliderAutoTimer = setInterval(() => {
+                if (!isPaused && isVisible) {
+                    const isRTL = document.documentElement.dir === 'rtl' || document.body.dir === 'rtl';
+                    goTo(activeIndex + (isRTL ? -1 : 1));
+                }
+            }, 4000);
+        };
+
+        const resetAutoRotate = () => {
+            startAutoRotate();
+        };
+
+        slides.forEach((slide, idx) => {
+            let startX = 0;
+            let startY = 0;
+
+            slide.addEventListener('pointerdown', (e) => {
+                startX = e.clientX;
+                startY = e.clientY;
+            }, { signal });
+
+            slide.addEventListener('click', (e) => {
+                const distX = Math.abs(e.clientX - startX);
+                const distY = Math.abs(e.clientY - startY);
+                if (distX > 12 || distY > 12) return;
+
+                if (idx === activeIndex) {
+                    openSlidePreview(slide);
+                } else {
+                    goTo(idx);
+                    resetAutoRotate();
+                }
+            }, { signal });
+
+            slide.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (idx === activeIndex) {
+                        openSlidePreview(slide);
+                    } else {
+                        goTo(idx);
+                        resetAutoRotate();
+                    }
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    goTo(activeIndex - 1);
+                    resetAutoRotate();
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    goTo(activeIndex + 1);
+                    resetAutoRotate();
+                }
+            }, { signal });
+        });
+
+        let swipeStartX = 0;
+        let swipeStartY = 0;
+        stage.addEventListener('pointerdown', (e) => {
+            swipeStartX = e.clientX;
+            swipeStartY = e.clientY;
+        }, { signal });
+
+        stage.addEventListener('pointerup', (e) => {
+            const dx = e.clientX - swipeStartX;
+            const dy = e.clientY - swipeStartY;
+            if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+                goTo(activeIndex + (dx < 0 ? 1 : -1));
+                resetAutoRotate();
+            }
+        }, { signal });
+
+        const prevBtn = container.querySelector('.news-slider-nav.prev');
+        const nextBtn = container.querySelector('.news-slider-nav.next');
+        if (prevBtn) {
+            prevBtn.addEventListener('click', () => {
+                goTo(activeIndex - 1);
+                resetAutoRotate();
+            }, { signal });
+        }
+        if (nextBtn) {
+            nextBtn.addEventListener('click', () => {
+                goTo(activeIndex + 1);
+                resetAutoRotate();
+            }, { signal });
+        }
+
+        dots.forEach((dot, idx) => {
+            dot.addEventListener('click', () => {
+                goTo(idx);
+                resetAutoRotate();
+            }, { signal });
+        });
+
+        container.addEventListener('mouseenter', () => { isPaused = true; }, { signal });
+        container.addEventListener('mouseleave', () => { isPaused = false; }, { signal });
+        container.addEventListener('focusin', () => { isPaused = true; }, { signal });
+        container.addEventListener('focusout', () => { isPaused = false; }, { signal });
+        window.addEventListener('resize', applyLayout, { signal });
 
         this.sliderObserver = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    setWidth = getSetWidth();
-                    if (!Ui.isAnimating) {
-                        Ui.isAnimating = true;
-                        Ui.animationFrameId = requestAnimationFrame(updateAnimation);
-                    }
-                } else {
-                    Ui.isAnimating = false;
-                    if (Ui.animationFrameId) {
-                        cancelAnimationFrame(Ui.animationFrameId);
-                        Ui.animationFrameId = null;
-                    }
-                }
+                isVisible = entry.isIntersecting;
             });
         }, { threshold: 0.1 });
-
         this.sliderObserver.observe(container);
+
+        applyLayout();
+        startAutoRotate();
     },
 
     renderNews(containerId, newsData) {

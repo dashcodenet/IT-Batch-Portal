@@ -60,7 +60,7 @@ export default async function handler(req, res) {
 
       const buffer = await fileRes.arrayBuffer();
       res.setHeader('Content-Type', getContentType(name));
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', mode === 'download' ? 'no-store' : 'public, max-age=1800');
       const safeName = encodeURIComponent(name);
       res.setHeader(
         'Content-Disposition',
@@ -85,7 +85,7 @@ export default async function handler(req, res) {
     const buffer = await fileRes.arrayBuffer();
 
     res.setHeader('Content-Type', getContentType(name));
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', mode === 'download' ? 'no-store' : 'public, max-age=1800');
     const safeName = encodeURIComponent(name);
     res.setHeader(
       'Content-Disposition',

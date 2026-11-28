@@ -1,6 +1,8 @@
 /**
  * Announcements.js - Logic for Announcements page
  */
+let cachedAnnouncementsData = null;
+
 document.addEventListener('DOMContentLoaded', async () => {
     ErrorHandler.init();
     await I18n.init();
@@ -8,6 +10,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     LangSwitcher.init();
 
     loadAnnouncements();
+
+    window.addEventListener('languageChanged', () => {
+        if (cachedAnnouncementsData !== null) {
+            renderAnnouncements(cachedAnnouncementsData);
+        }
+    });
 });
 
 async function loadAnnouncements() {
@@ -15,6 +23,13 @@ async function loadAnnouncements() {
     list.innerHTML = `<div class="skeleton" style="height:150px;"></div><div class="skeleton" style="height:150px;"></div>`;
 
     const data = await Api.getAnnouncements();
+    cachedAnnouncementsData = Array.isArray(data) ? data : [];
+    renderAnnouncements(cachedAnnouncementsData);
+}
+
+function renderAnnouncements(data) {
+    const list = document.getElementById('announcements-grid');
+    if (!list) return;
 
     if (!data || data.length === 0) {
         list.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--color-text-muted);">

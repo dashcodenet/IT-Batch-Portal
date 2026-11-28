@@ -255,13 +255,44 @@
     height: 100%;
 }
 
-.news-image {
+.news-image-wrapper {
+    position: relative;
     width: 100%;
-    height: 200px;
+    height: 220px;
     border-radius: var(--radius-md);
-    object-fit: cover;
+    overflow: hidden;
     margin-bottom: var(--space-4);
-    background: var(--color-border);
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.92));
+    border: 1px solid var(--color-border);
+    cursor: pointer;
+}
+
+.news-image-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(18px) saturate(1.2);
+    transform: scale(1.18);
+    opacity: 0.42;
+    pointer-events: none;
+}
+
+.news-image {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    padding: 6px;
+    object-fit: contain;
+    background: transparent;
+    transition: transform 0.3s ease;
+    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
+}
+
+.news-image-wrapper:hover .news-image {
+    transform: scale(1.03);
 }
 
 .news-meta {
@@ -397,78 +428,255 @@
 .type-exam { background: rgba(220, 38, 38, 0.1); color: var(--color-danger); }
 
 /* ==========================================================================
-   Interactive 3D News Slider (Drag & Swipe Enabled)
+   Interactive 3D Coverflow News Slider
    ========================================================================== */
 .news-slider-wrapper {
-       width: 100%;
+    width: 100%;
     overflow: hidden;
     position: relative;
-    padding: var(--space-6) 0;
-    /* ⭐️ إزالة mask-image الذي كان يخفي الأطراف */
-    -webkit-mask-image: none; 
-    mask-image: none;
+    padding: var(--space-4) 0 var(--space-2);
 }
 
-.news-slider {
-    display: flex;
-    gap: var(--space-4);
-    width: max-content;
-    transform-style: preserve-3d;
-    cursor: grab;
-    user-select: none;
-    touch-action: pan-y;
-    will-change: transform; /* تسريع معالجة الشريط */
-}
-
-.news-slider:active {
-    cursor: grabbing;
-}
-
-.news-slider.single-slide {
+.news-coverflow-stage {
+    position: relative;
     width: 100%;
+    height: 320px;
+    display: flex;
+    align-items: center;
     justify-content: center;
-    cursor: default;
+    perspective: 1200px;
+    transform-style: preserve-3d;
+    touch-action: pan-y;
+    user-select: none;
 }
-.news-slider.single-slide .news-slide {
-    opacity: 1 !important;
-    transform: scale(1) !important;
-    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
+
+.news-coverflow-stage.single-mode {
+    height: 300px;
 }
 
 .news-slide {
-    width: 320px;
-    height: 220px;
-    flex-shrink: 0;
+    position: absolute;
+    width: min(440px, 78vw);
+    height: 290px;
     border-radius: var(--radius-lg);
     overflow: hidden;
-    border: 1px solid var(--color-border);
-    position: relative;
-    background: var(--color-surface);
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15); 
-    
-    /* الحل السحري: إزالة transform من transition لمنع الصراع مع الجافاسكربت */
-    transition: opacity 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
-    
-    /* تسريع معالجة كرت الشاشة ومنع الرمشة */
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.94));
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+    cursor: pointer;
+    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.55s ease,
+                border-color 0.3s ease,
+                box-shadow 0.4s ease,
+                filter 0.45s ease;
     will-change: transform, opacity;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
 }
 
-.news-slide img {
+.news-slide.is-active {
+    border-color: rgba(59, 130, 246, 0.65);
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(59, 130, 246, 0.25);
+}
+
+.news-slide:not(.is-active) {
+    filter: brightness(0.76);
+}
+
+.news-slide:not(.is-active):hover {
+    filter: brightness(0.92);
+    border-color: rgba(59, 130, 246, 0.45);
+}
+
+.news-slide-bg {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    pointer-events: none; 
+    filter: blur(20px) saturate(1.25);
+    transform: scale(1.18);
+    opacity: 0.45;
+    pointer-events: none;
     user-drag: none;
     -webkit-user-drag: none;
-    /* إضافة will-change للصورة أيضاً */
-    will-change: transform;
 }
 
-.news-slide:hover {
+.news-slide-img {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    padding: 8px;
+    object-fit: contain;
+    pointer-events: none;
+    user-drag: none;
+    -webkit-user-drag: none;
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
+    transition: transform 0.35s ease;
+}
+
+.news-slide.is-active:hover .news-slide-img {
+    transform: scale(1.025);
+}
+
+.news-slide-badge {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-full);
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    pointer-events: none;
+}
+
+.news-slide-badge svg {
+    width: 15px;
+    height: 15px;
+}
+
+.news-slide-caption {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 28px 16px 12px;
+    background: linear-gradient(to top, rgba(2, 6, 23, 0.9), transparent);
+    color: #f8fafc;
+    font-size: 0.88rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+    text-align: start;
+}
+
+.news-slide.is-active:hover .news-slide-badge,
+.news-slide.is-active:hover .news-slide-caption {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.news-slide-fallback {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+    padding: 16px;
+    text-align: center;
+}
+
+.news-slide.is-error .news-slide-fallback {
+    display: flex;
+}
+
+.news-slide.is-error .news-slide-bg,
+.news-slide.is-error .news-slide-img {
+    display: none;
+}
+
+.news-slider-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 50;
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius-full);
+    background: rgba(15, 23, 42, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease, opacity 0.25s ease;
+}
+
+.news-slider-nav:hover {
+    background: var(--color-primary);
     border-color: var(--color-primary);
-    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.25); 
+    transform: translateY(-50%) scale(1.08);
+}
+
+.news-slider-nav.prev { left: 12px; }
+.news-slider-nav.next { right: 12px; }
+
+.news-slider-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: var(--space-3);
+}
+
+.news-slider-dot {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    border-radius: var(--radius-full);
+    border: none;
+    background: rgba(148, 163, 184, 0.35);
+    cursor: pointer;
+    transition: width 0.3s ease, background 0.3s ease, opacity 0.3s ease;
+}
+
+.news-slider-dot:hover {
+    background: rgba(148, 163, 184, 0.7);
+}
+
+.news-slider-dot.active {
+    width: 24px;
+    background: var(--color-primary);
+}
+
+@media (hover: none) {
+    .news-slide.is-active .news-slide-badge {
+        opacity: 0.9;
+        transform: scale(1);
+    }
+}
+
+@media (max-width: 640px) {
+    .news-coverflow-stage {
+        height: 255px;
+    }
+    .news-coverflow-stage.single-mode {
+        height: 250px;
+    }
+    .news-slide {
+        width: min(320px, 78vw);
+        height: 225px;
+    }
+    .news-slider-nav {
+        width: 34px;
+        height: 34px;
+    }
+    .news-slider-nav.prev { left: 6px; }
+    .news-slider-nav.next { right: 6px; }
 }
 
 /* ==========================================================================
@@ -656,75 +864,28 @@
     line-height: 1.6;
     font-size: 0.95rem;
 }
-/* ==========================================================================
-   News Slider (3D Carousel) Styles
-   ========================================================================== */
-.news-slider-wrapper {
-    width: 100%;
-    overflow: hidden;
-    position: relative;
-    padding: var(--space-6) 0;
-    display: flex;
-    justify-content: center;
-    perspective: 1200px; /* لتفعيل التأثير ثلاثي الأبعاد */
-}
 
-.news-slider {
-    display: flex;
-    gap: 0; /* ⭐️ إلغاء الفراغ */
-    width: max-content;
-    transform-style: preserve-3d;
-    align-items: center;
-}
-
-.news-slide {
-    width: 320px;
-    height: 220px;
-    margin: 0; /* ⭐️ إلغاء الهوامش */
-    border-radius: 0; /* ⭐️ إلغاء الحواف الدائرية لتلتصق ببعضها */
-    flex-shrink: 0;
-    overflow: hidden;
-    position: relative;
-    border-left: 1px solid rgba(255,255,255,0.1); /* خط خفيف جداً للفصل بين الصور */
-}
-
-.news-slide img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    pointer-events: none; /* لمنع المتصفح من سحب الصورة بدلاً من السلايدر */
-}
 /* ==========================================================================
    Sticky File Header (شريط البحث وزر العودة العائم)
    ========================================================================== */
 .sticky-file-header {
     position: sticky;
-    /* ⭐️ يثبت تحت الهيدر الرئيسي. نستخدم 70px كقيمة احتياطية إذا لم يكن المتغير موجوداً */
     top: var(--header-height, 70px); 
-    z-index: 45; /* أقل من الهيدر الرئيسي (50) حتى لا يغطيه */
-    
-    /* خلفية داكنة لتغطية الملفات أثناء التمرير */
+    z-index: 45; 
     background: var(--color-bg); 
-    
-    /* مساحات داخلية وخارجية */
     padding-top: var(--space-3);
     padding-bottom: var(--space-4);
     margin-bottom: var(--space-4);
-    
-    /* حدود وظل سفلي للفصل بين الشريط والملفات */
     border-bottom: 1px solid var(--color-border);
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-    
-    /* تأثير الزجاج (اختياري - يمكنك حذفه إذا أردت خلفية صلبة تماماً) */
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    background: rgba(15, 23, 42, 0.95); /* لون الخلفية الداكنة مع شفافية بسيطة */
+    background: rgba(15, 23, 42, 0.95); 
 }
 
-/* تعديل بسيط للهواتف للتأكد من أن كل شيء متناسق */
 @media (max-width: 768px) {
     .sticky-file-header {
-        top: 60px; /* قد يكون الهيدر في الهاتف أقصر قليلاً */
+        top: 60px; 
         padding-top: var(--space-2);
         padding-bottom: var(--space-3);
     }
@@ -738,20 +899,18 @@
         font-size: 1.1rem !important;
     }
 }
+
 /* ==========================================================================
    Sticky Search & Back Button (تثبيت ذكي)
    ========================================================================== */
 #sticky-controls {
     position: -webkit-sticky;
     position: sticky;
-    /* ⭐️ تثبت تحت الهيدر بمقدار ارتفاعه (70 بكسل كاحتياط) */
     top: var(--header-height, 70px) !important; 
     z-index: 45;
-    
-    background: rgba(15, 23, 42, 0.95); /* لون داكن يغطي الملفات خلفه */
+    background: rgba(15, 23, 42, 0.95); 
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    
     padding: var(--space-3) 0 var(--space-4) 0;
     margin-bottom: var(--space-4);
     border-bottom: 1px solid var(--color-border);
@@ -760,7 +919,7 @@
 
 @media (max-width: 768px) {
     #sticky-controls {
-        top: 60px !important; /* تعديل بسيط للهواتف */
+        top: 60px !important; 
         padding: var(--space-2) 0 var(--space-3) 0;
     }
     #sticky-controls .section-title {

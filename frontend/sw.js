@@ -1,4 +1,4 @@
-const CACHE_NAME = 'itp-cache-v38'; // ⭐️ تم رفع الإصدار لمسح الكاش المعطل
+const CACHE_NAME = 'itp-cache-v41'; // ⭐️ منع إعادة تحميل البيانات والصور عند تبديل اللغة
 const ASSETS_TO_CACHE = [
     '/',
     '/index.html',

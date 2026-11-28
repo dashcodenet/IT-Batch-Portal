@@ -3,6 +3,10 @@
  * ⭐️ النسخة النهائية: فتح المجلد + التمرير للملف وتظليله
  */
 let currentTypesData = null;
+let currentSubjectData = null;
+let currentFilesView = 'types';
+let currentSelectedType = null;
+let currentSelectedCategory = null;
 
 async function initFiles() {
     if (typeof ErrorHandler !== 'undefined') ErrorHandler.init();
@@ -32,8 +36,13 @@ async function initFiles() {
         
         if (data && data.types) {
             currentTypesData = data.types;
+            currentSubjectData = data.subject;
+            currentFilesView = 'types';
+            currentSelectedType = null;
+            currentSelectedCategory = null;
+
             const titleEl = document.getElementById('subject-title');
-            if (titleEl) titleEl.textContent = I18n.currentLang === 'ar' ? data.subject.nameAr : data.subject.nameEn;
+            if (titleEl && data.subject) titleEl.textContent = I18n.currentLang === 'ar' ? data.subject.nameAr : data.subject.nameEn;
             
             renderTypesCards(data.types);
             
@@ -47,6 +56,7 @@ async function initFiles() {
                     if (targetCat) {
                         if (typesGrid) typesGrid.innerHTML = '';
                         if (catsGrid) catsGrid.innerHTML = '';
+                        currentSelectedType = targetType;
                         showFilesList(targetCat);
                     }
                 }
@@ -65,6 +75,7 @@ async function initFiles() {
 }
 
 function renderTypesCards(types) {
+    currentFilesView = 'types';
     const grid = document.getElementById('types-grid');
     if (!grid) return; 
     
@@ -93,6 +104,7 @@ function renderTypesCards(types) {
         
         card.addEventListener('click', () => {
             grid.innerHTML = '';
+            currentSelectedType = type;
             renderCategoriesCards(type.categories);
         });
 
@@ -102,6 +114,7 @@ function renderTypesCards(types) {
 }
 
 function renderCategoriesCards(categories) {
+    currentFilesView = 'categories';
     const grid = document.getElementById('categories-grid');
     if (!grid) return;
     
@@ -144,6 +157,8 @@ function renderCategoriesCards(categories) {
 }
 
 function showFilesList(category) {
+    currentFilesView = 'files';
+    currentSelectedCategory = category;
     const catsGrid = document.getElementById('categories-grid');
     if (catsGrid) catsGrid.innerHTML = ''; 
     
@@ -302,10 +317,27 @@ document.addEventListener('click', (e) => {
         const stickyControls = document.getElementById('sticky-controls');
         if (stickyControls) stickyControls.style.display = 'none';
 
+        currentSelectedCategory = null;
         if (currentTypesData) renderTypesCards(currentTypesData);
         
         // مسح معاملات الرابط لعدم تكرار التظليل
+        const urlParams = new URLSearchParams(window.location.search);
         window.history.pushState({}, '', `files.html?year=${urlParams.get('year')}&term=${urlParams.get('term')}&subject=${urlParams.get('subject')}`);
+    }
+});
+
+window.addEventListener('languageChanged', () => {
+    if (!currentTypesData) return;
+    const titleEl = document.getElementById('subject-title');
+    if (titleEl && currentSubjectData) {
+        titleEl.textContent = I18n.currentLang === 'ar' ? currentSubjectData.nameAr : currentSubjectData.nameEn;
+    }
+    if (currentFilesView === 'files' && currentSelectedCategory) {
+        showFilesList(currentSelectedCategory);
+    } else if (currentFilesView === 'categories' && currentSelectedType) {
+        renderCategoriesCards(currentSelectedType.categories);
+    } else {
+        renderTypesCards(currentTypesData);
     }
 });
 

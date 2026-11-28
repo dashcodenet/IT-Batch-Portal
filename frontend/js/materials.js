@@ -1,6 +1,58 @@
 /**
  * Materials.js - Logic for Subjects/Archive page (Dynamic Routing)
  */
+let materialsState = {
+    yearId: null,
+    termId: null,
+    yearsData: null,
+    termsData: null,
+    subjectsByTerm: {}
+};
+
+function formatYearLabel(y) {
+    if (I18n.currentLang === 'en') {
+        return y === 'year-1' ? 'Year 1' : y === 'year-2' ? 'Year 2' : y === 'year-3' ? 'Year 3' : 'Year 4';
+    }
+    return y === 'year-1' ? 'السنة الأولى' : y === 'year-2' ? 'السنة الثانية' : y === 'year-3' ? 'السنة الثالثة' : 'السنة الرابعة';
+}
+
+function renderYearsGrid(yearsData) {
+    const yearsGrid = document.getElementById('years-grid');
+    if (!yearsGrid) return;
+
+    if (yearsData && yearsData.length > 0) {
+        yearsGrid.innerHTML = '';
+        yearsData.forEach(year => {
+            const card = document.createElement('div');
+            card.className = 'card card-hover year-card';
+            card.style.cursor = 'pointer';
+            
+            card.innerHTML = `
+                <div class="year-icon">
+                    <i data-lucide="calendar"></i>
+                </div>
+                <h3>${I18n.currentLang === 'ar' ? year.nameAr : year.nameEn}</h3>
+                <div class="year-stats" style="margin-bottom:var(--space-4);color:var(--color-text-muted);">
+                    <span>${I18n.currentLang === 'ar' ? 'اضغط للاستعراض' : 'Click to view'}</span>
+                </div>
+                <button class="btn btn-secondary" style="width:100%;margin-top:auto;">
+                    ${I18n.currentLang === 'ar' ? 'ادخل' : 'Enter'}
+                    <i data-lucide="${I18n.currentLang === 'ar' ? 'arrow-left' : 'arrow-right'}"></i>
+                </button>
+            `;
+            
+            card.addEventListener('click', () => {
+                window.location.href = `materials.html?year=${year.id}`;
+            });
+
+            yearsGrid.appendChild(card);
+        });
+        if (window.lucide) lucide.createIcons();
+    } else {
+        yearsGrid.innerHTML = `<p style="color:var(--color-danger);text-align:center;width:100%;grid-column:1/-1;">${I18n.t('common.error')}</p>`;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     ErrorHandler.init();
     await I18n.init();
@@ -9,6 +61,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const urlParams = new URLSearchParams(window.location.search);
     const yearId = urlParams.get('year');
+    materialsState.yearId = yearId;
 
     const pageTitle = document.getElementById('page-title');
     const breadcrumb = document.getElementById('current-breadcrumb');
@@ -16,13 +69,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const termsTabs = document.getElementById('terms-tabs');
     const subjectsGrid = document.getElementById('subjects-grid');
 
-    // دالة مساعدة لتنسيق اسم السنة
-    const formatYear = (y) => {
-        if (I18n.currentLang === 'en') {
-            return y === 'year-1' ? 'Year 1' : y === 'year-2' ? 'Year 2' : y === 'year-3' ? 'Year 3' : 'Year 4';
+    window.addEventListener('languageChanged', () => {
+        if (!materialsState.yearId) {
+            pageTitle.textContent = I18n.currentLang === 'ar' ? 'الأرشيف' : 'Archive';
+            breadcrumb.textContent = I18n.currentLang === 'ar' ? 'الأرشيف' : 'Archive';
+            if (materialsState.yearsData) renderYearsGrid(materialsState.yearsData);
+            return;
         }
-        return y === 'year-1' ? 'السنة الأولى' : y === 'year-2' ? 'السنة الثانية' : y === 'year-3' ? 'السنة الثالثة' : 'السنة الرابعة';
-    };
+        pageTitle.textContent = I18n.currentLang === 'ar' ? 'المواد الدراسية' : 'Subjects';
+        breadcrumb.textContent = formatYearLabel(materialsState.yearId);
+        if (materialsState.termsData) {
+            renderTermsTabs(materialsState.termsData, materialsState.yearId, materialsState.termId);
+        }
+    });
 
     // ==========================================
     // السيناريو الأول: لم يتم تحديد سنة (عرض السنوات الأربعة)
@@ -35,41 +94,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         termsTabs.style.display = 'none';
         subjectsGrid.style.display = 'none';
 
-        // جلب السنوات من السيرفر
         const yearsData = await Api.getYears();
-        
-        if (yearsData && yearsData.length > 0) {
-            yearsGrid.innerHTML = '';
-            // ⭐️ رسم السنوات الأربعة مباشرة هنا (بدون التداخل مع كرت الرئيسية)
-            yearsData.forEach(year => {
-                const card = document.createElement('div');
-                card.className = 'card card-hover year-card';
-                card.style.cursor = 'pointer';
-                
-                card.innerHTML = `
-                    <div class="year-icon">
-                        <i data-lucide="calendar"></i>
-                    </div>
-                    <h3>${I18n.currentLang === 'ar' ? year.nameAr : year.nameEn}</h3>
-                    <div class="year-stats" style="margin-bottom:var(--space-4);color:var(--color-text-muted);">
-                        <span>${I18n.currentLang === 'ar' ? 'اضغط للاستعراض' : 'Click to view'}</span>
-                    </div>
-                    <button class="btn btn-secondary" style="width:100%;margin-top:auto;">
-                        ${I18n.currentLang === 'ar' ? 'ادخل' : 'Enter'}
-                        <i data-lucide="${I18n.currentLang === 'ar' ? 'arrow-left' : 'arrow-right'}"></i>
-                    </button>
-                `;
-                
-                card.addEventListener('click', () => {
-                    window.location.href = `materials.html?year=${year.id}`;
-                });
-
-                yearsGrid.appendChild(card);
-            });
-            if (window.lucide) lucide.createIcons();
-        } else {
-            yearsGrid.innerHTML = `<p style="color:var(--color-danger);text-align:center;width:100%;grid-column:1/-1;">${I18n.t('common.error')}</p>`;
-        }
+        materialsState.yearsData = yearsData;
+        renderYearsGrid(yearsData);
         return;
     }
 
@@ -77,14 +104,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     // السيناريو الثاني: تم تحديد سنة (عرض المواد)
     // ==========================================
     pageTitle.textContent = I18n.currentLang === 'ar' ? 'المواد الدراسية' : 'Subjects';
-    breadcrumb.textContent = formatYear(yearId);
+    breadcrumb.textContent = formatYearLabel(yearId);
 
     yearsGrid.style.display = 'none';
     termsTabs.style.display = 'flex';
     subjectsGrid.style.display = 'grid';
 
-    // Fetch Terms
     const termsData = await Api.getTerms(yearId);
+    materialsState.termsData = termsData;
     if (termsData && termsData.length > 0) {
         renderTermsTabs(termsData, yearId);
     } else {
@@ -92,40 +119,53 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
-async function renderTermsTabs(terms, yearId) {
+async function renderTermsTabs(terms, yearId, selectedTermId = null) {
     const tabsContainer = document.getElementById('terms-tabs');
     tabsContainer.innerHTML = '';
 
-    terms.forEach((term, index) => {
+    const activeId = selectedTermId || (terms[0] && terms[0].id);
+
+    terms.forEach((term) => {
         const btn = document.createElement('button');
-        btn.className = `tab-btn ${index === 0 ? 'active' : ''}`;
+        const isActive = term.id === activeId;
+        btn.className = `tab-btn ${isActive ? 'active' : ''}`;
         btn.textContent = I18n.currentLang === 'ar' ? term.nameAr : term.nameEn;
         btn.dataset.termId = term.id;
         
         btn.addEventListener('click', () => {
-            // Update active state
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            
-            // Fetch subjects for this term
             loadSubjects(yearId, term.id);
         });
 
         tabsContainer.appendChild(btn);
 
-        // Load first term's subjects by default
-        if (index === 0) {
+        if (isActive) {
             loadSubjects(yearId, term.id);
         }
     });
 }
 
 async function loadSubjects(yearId, termId) {
+    materialsState.termId = termId;
     const grid = document.getElementById('subjects-grid');
+
+    if (materialsState.subjectsByTerm[termId]) {
+        renderSubjectsGrid(materialsState.subjectsByTerm[termId], yearId, termId);
+        return;
+    }
+
     grid.innerHTML = `<div class="skeleton" style="height:100px;"></div><div class="skeleton" style="height:100px;"></div>`; // Skeleton
 
     const subjectsData = await Api.getSubjects(yearId, termId);
-    
+    materialsState.subjectsByTerm[termId] = subjectsData;
+    renderSubjectsGrid(subjectsData, yearId, termId);
+}
+
+function renderSubjectsGrid(subjectsData, yearId, termId) {
+    const grid = document.getElementById('subjects-grid');
+    if (!grid) return;
+
     if (!subjectsData || subjectsData.length === 0) {
         grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;text-align:center;padding:40px;">
             <i data-lucide="inbox" style="width:48px;height:48px;color:var(--color-text-muted);margin-bottom:16px;"></i>
@@ -140,7 +180,6 @@ async function loadSubjects(yearId, termId) {
         const card = document.createElement('div');
         card.className = 'card card-hover subject-card';
         
-        // Calculate total files
         let totalFiles = 0;
         if (subject.counts) {
             totalFiles = Object.values(subject.counts).reduce((a, b) => a + b, 0);

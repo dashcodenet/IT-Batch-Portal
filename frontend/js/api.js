@@ -1,15 +1,29 @@
 const Api = {
+    sessionCache: new Map(),
+
+    clearSessionCache() {
+        this.sessionCache.clear();
+    },
+
     async fetchData(action, params = {}, forceRefresh = false) {
         const cacheKey = `${action}_${JSON.stringify(params)}`;
 
-        if (APP_CONFIG.CLIENT_CACHE_TTL_MINUTES > 0 && !forceRefresh) {
-            const cachedData = CacheManager.get(cacheKey);
-            if (cachedData) return cachedData;
+        if (!forceRefresh) {
+            if (this.sessionCache.has(cacheKey)) {
+                return this.sessionCache.get(cacheKey);
+            }
+            if (APP_CONFIG.CLIENT_CACHE_TTL_MINUTES > 0) {
+                const cachedData = CacheManager.get(cacheKey);
+                if (cachedData) {
+                    this.sessionCache.set(cacheKey, cachedData);
+                    return cachedData;
+                }
+            }
         }
 
         const url = new URL(APP_CONFIG.API_URL);
         url.searchParams.append('action', action);
-        url.searchParams.append('t', Date.now());
+        if (forceRefresh) url.searchParams.append('t', Date.now());
         
         Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
 
@@ -27,6 +41,7 @@ const Api = {
             }
 
             const data = json.data;
+            this.sessionCache.set(cacheKey, data);
             if (APP_CONFIG.CLIENT_CACHE_TTL_MINUTES > 0) CacheManager.set(cacheKey, data);
             return data;
         } catch (error) {

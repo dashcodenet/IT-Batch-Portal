@@ -442,3 +442,36 @@ error: failed to push some refs to 'https://github.com/dashcodenet/IT-Batch-Port
 
 D:\Work_Projects\Web_Development\Murad\IT-Batch-Portal>
 
+
+
+
+D:\Work_Projects\Web_Development\Murad\IT-Batch-Portal>git push origin main
+Enumerating objects: 9, done.
+Counting objects: 100% (9/9), done.
+Delta compression using up to 8 threads
+Compressing objects: 100% (5/5), done.
+Writing objects: 100% (5/5), 1.56 KiB | 398.00 KiB/s, done.
+Total 5 (delta 4), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (4/4), completed with 4 local objects.
+To https://github.com/dashcodenet/IT-Batch-Portal.git
+   a37543f..4d6ecf8  main -> main
+
+D:\Work_Projects\Web_Development\Murad\IT-Batch-Portal>git add .
+
+D:\Work_Projects\Web_Development\Murad\IT-Batch-Portal>git commit -m "fix:pohto news"
+[main 2fb4f13] fix:pohto news
+ 1 file changed, 55 insertions(+), 41 deletions(-)
+
+D:\Work_Projects\Web_Development\Murad\IT-Batch-Portal>git push origin main
+Enumerating objects: 9, done.
+Counting objects: 100% (9/9), done.
+Delta compression using up to 8 threads
+Compressing objects: 100% (5/5), done.
+Writing objects: 100% (5/5), 1.10 KiB | 376.00 KiB/s, done.
+Total 5 (delta 4), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (4/4), completed with 4 local objects.
+To https://github.com/dashcodenet/IT-Batch-Portal.git
+   4d6ecf8..2fb4f13  main -> main
+
+D:\Work_Projects\Web_Development\Murad\IT-Batch-Portal>
+

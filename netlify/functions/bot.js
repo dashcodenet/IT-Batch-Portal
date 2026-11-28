@@ -1,15 +1,11 @@
-const NEWS_BOT_TOKEN = '8844991808:AAGUxYZ5hY6UDh-Iubq_QkIumTFdl6djbOg';
-const ADMIN_BOT_TOKEN = '8969870263:AAGBtSZ2V3UNz7qLCeveiK54LppvvZZilQE';
-const UPLOAD_BOT_TOKEN = '9156609980:AAEPb_sOkRnEptzxBDa_VASCtXwEhc0YPzo'; 
-const STORAGE_CHAT_ID = '-1003814134223'; 
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby87NnDPtmA33zKOe7sIAJ3eoWLl1JWaZ3d8vrgfOOSIwATmlgDXnhNAkyisoPMQmZYjA/exec';
+const NEWS_BOT_TOKEN = process.env.NEWS_BOT_TOKEN || '8844991808:AAGUxYZ5hY6UDh-Iubq_QkIumTFdl6djbOg';
+const ADMIN_BOT_TOKEN = process.env.ADMIN_BOT_TOKEN || '8969870263:AAGBtSZ2V3UNz7qLCeveiK54LppvvZZilQE';
+const UPLOAD_BOT_TOKEN = process.env.UPLOAD_BOT_TOKEN || '9156609980:AAEPb_sOkRnEptzxBDa_VASCtXwEhc0YPzo'; 
+const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || '-1003814134223'; 
+const SCRIPT_URL = process.env.SCRIPT_URL || 'https://script.google.com/macros/s/AKfycby87NnDPtmA33zKOe7sIAJ3eoWLl1JWaZ3d8vrgfOOSIwATmlgDXnhNAkyisoPMQmZYjA/exec';
 
-// ذاكرة مؤقتة للـ Netlify (ستُفقد بين الطلبات، ولكنها تكفي لمعالجة الطلب الحالي)
+// ذاكرة مؤقتة محلية + مزامنة عبر Apps Script لضمان بقاء الجلسة بين الطلبات
 const CACHE_STATE = {}; 
-
-function cacheSet(key, val) { CACHE_STATE[key] = val; }
-function cacheGet(key) { return CACHE_STATE[key] || null; }
-function cacheDelete(key) { delete CACHE_STATE[key]; }
 
 function esc(s) {
   if (s == null) return '';
@@ -23,23 +19,23 @@ function formatType(t) { return t === 'theory' ? 'النظري' : 'العملي'
 function extractFileMeta(msg) {
   if (msg.photo && msg.photo.length) {
     const photo = msg.photo[msg.photo.length - 1];
-    let fileName = msg.caption || ('صورة_' + Date.now());
-    if (!fileName.toLowerCase().match(/\.(jpg|jpeg|png)$/)) fileName += '.jpg';
+    let fileName = (msg.caption || ('صورة_' + Date.now())).trim();
+    if (!/\.(jpg|jpeg|png|webp)$/i.test(fileName)) fileName += '.jpg';
     return { fileId: photo.file_id, fileName: fileName, fileType: 'photo', fileSize: photo.file_size || 0, fileFormat: 'JPG' };
   }
   if (msg.document) {
-    const originalName = msg.document.file_name || '';
-    const caption = msg.caption || '';
+    const originalName = (msg.document.file_name || '').trim();
+    const caption = (msg.caption || '').trim();
     let fileName = caption || originalName || ('ملف_' + Date.now());
     
     let fileFormat = 'FILE';
     if (originalName.includes('.')) {
         fileFormat = originalName.split('.').pop().toUpperCase();
-    } else if (fileName.includes('.')) {
+    } else if (/\.[a-z0-9]{2,5}$/i.test(fileName)) {
         fileFormat = fileName.split('.').pop().toUpperCase();
     }
     
-    if (!fileName.includes('.')) {
+    if (!/\.[a-z0-9]{2,5}$/i.test(fileName)) {
         const ext = fileFormat === 'FILE' ? 'bin' : fileFormat.toLowerCase();
         fileName = `${fileName}.${ext}`;
     }
@@ -88,18 +84,33 @@ exports.handler = async (event) => {
 };
 
 async function handleUpdate(update, path, chatId, TOKEN) {
-  const getState = () => cacheGet(`state_${path}_${chatId}`);
-  const setState = (s) => cacheSet(`state_${path}_${chatId}`, s);
-  const clearState = () => cacheDelete(`state_${path}_${chatId}`);
+  const stateKey = `state_${path}_${chatId}`;
+
+  const getState = async () => {
+    if (CACHE_STATE[stateKey]) return CACHE_STATE[stateKey];
+    const res = await appsScript({ action: 'bot_state', op: 'get', key: stateKey });
+    if (res.success && res.data) {
+      CACHE_STATE[stateKey] = res.data;
+      return res.data;
+    }
+    return null;
+  };
+  const setState = async (s) => {
+    CACHE_STATE[stateKey] = s;
+    await appsScript({ action: 'bot_state', op: 'set', key: stateKey, value: s });
+  };
+  const clearState = async () => {
+    delete CACHE_STATE[stateKey];
+    await appsScript({ action: 'bot_state', op: 'del', key: stateKey });
+  };
 
   async function buildKeyboard(rows) {
     if (!rows) return [];
     const out = rows.map(row => row.map(btn => {
       if (btn.nav) {
         const n = btn.nav;
-        // ⭐️ السحر: بناء نص مضغوط جداً لا يتجاوز 64 بايت
         let cd = `n|${n.action}|${n.year || ''}|${n.term || ''}|${n.subjectIndex !== undefined && n.subjectIndex !== null ? n.subjectIndex : ''}|${n.type || ''}|${n.category || ''}|${n.fileIndex !== undefined && n.fileIndex !== null ? n.fileIndex : ''}|${n.rowNumber || ''}`;
-        cd = cd.replace(/\|+$/, ''); // إزالة الخطوط الزائدة في النهاية
+        cd = cd.replace(/\|+$/, '');
         return { text: btn.text, callback_data: cd };
       }
       return btn;
@@ -124,9 +135,8 @@ async function handleUpdate(update, path, chatId, TOKEN) {
     };
     const A = nav.action;
 
-    // ⭐️ جلب اسم المادة الحقيقي بناءً على الرقم (Index)
     let subjectName = nav.subject || '';
-    if (nav.subjectIndex !== null && nav.subjectIndex !== undefined) {
+    if (nav.subjectIndex !== null && nav.subjectIndex !== undefined && !Number.isNaN(nav.subjectIndex)) {
       const subRes = await appsScript({ action: 'get_curriculum_data', level: 'subjects', year: nav.year, term: nav.term });
       if (subRes.success && subRes.data && subRes.data[nav.subjectIndex]) {
          subjectName = subRes.data[nav.subjectIndex];
@@ -135,6 +145,7 @@ async function handleUpdate(update, path, chatId, TOKEN) {
 
     if (A === 'main') {
       return r('👋 <b>مرحباً بك في لوحة التحكم الرئيسية</b>\n\nاختر المسار:', [
+        [{ text: '📤 رفع ملف جديد', nav: { action: 'up_y' } }],
         [{ text: '📂 تصفح الملفات', nav: { action: 'browse_y', mode: 'browse' } }],
         [{ text: '⚙️ إدارة المواد', nav: { action: 'subj_y', mode: 'manage' } }],
         [{ text: '🗂️ إدارة الفئات', nav: { action: 'cat_y' } }],
@@ -148,7 +159,7 @@ async function handleUpdate(update, path, chatId, TOKEN) {
       return r(`${title}\n\nالخطوة 1: اختر السنة:`, [
         [{ text: 'السنة الأولى', nav: { action: nextAction, year: 'year-1' } }, { text: 'السنة الثانية', nav: { action: nextAction, year: 'year-2' } }],
         [{ text: 'السنة الثالثة', nav: { action: nextAction, year: 'year-3' } }, { text: 'السنة الرابعة', nav: { action: nextAction, year: 'year-4' } }],
-        ...(A === 'up_y' ? [] : [[{ text: '🏠 الرئيسية', nav: { action: 'main' } }]])
+        ...(A === 'up_y' && path === 'upload' ? [] : [[{ text: '🏠 الرئيسية', nav: { action: 'main' } }]])
       ]);
     }
 
@@ -169,7 +180,7 @@ async function handleUpdate(update, path, chatId, TOKEN) {
       const res = await appsScript({ action: 'get_curriculum_data', level: 'subjects', year: nav.year, term: nav.term });
       
       let nextAction = A === 'browse_s' ? 'browse_ty' : A === 'subj_list' ? 'subj_act' : A === 'cat_s' ? 'cat_ty' : 'up_ty';
-      let backAction = A === 'subj_list' ? 'subj_t' : A === 'up_s' ? 'up_t' : 'browse_t';
+      let backAction = A === 'subj_list' ? 'subj_t' : A === 'up_s' ? 'up_t' : A === 'cat_s' ? 'cat_t' : 'browse_t';
 
       return r(`📍 <b>المسار:</b> ${formatYear(nav.year)} > ${formatTerm(nav.term)}\n\nالخطوة 3: اختر المادة:`, [
         ...(res.success && res.data?.length ? res.data.map((s, i) => [{ text: `📚 ${s}`, nav: { action: nextAction, year: nav.year, term: nav.term, subjectIndex: i } }]) : []),
@@ -209,7 +220,11 @@ async function handleUpdate(update, path, chatId, TOKEN) {
     }
 
     if (A === 'cat_act') {
-      return r(`⚙️ ماذا تريد بالفئة (<b>${esc(nav.categoryName || nav.category)}</b>)؟`, [
+      const catRes = await appsScript({ action: 'get_categories', year: nav.year, term: nav.term, subject: subjectName, type: nav.type });
+      const foundCat = catRes.success && catRes.data ? catRes.data.find(c => c.id === nav.category) : null;
+      const catLabel = foundCat ? foundCat.nameAr : nav.category;
+
+      return r(`⚙️ ماذا تريد بالفئة (<b>${esc(catLabel)}</b>)؟`, [
         [{ text: '✏️ تعديل', nav: { action: 'rename_cat_prompt', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }],
         [{ text: '🗑 حذف', nav: { action: 'delete_cat', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }],
         [{ text: '⬅️ رجوع', nav: { action: 'cat_list', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type } }]
@@ -226,19 +241,28 @@ async function handleUpdate(update, path, chatId, TOKEN) {
 
     if (A === 'file_manage') {
       const res = await appsScript({ action: 'get_admin_data', level: 'files', year: nav.year, term: nav.term, subject: subjectName, type: nav.type, category: nav.category });
-      const file = res.data[nav.fileIndex];
+      const file = res.data?.[nav.fileIndex];
       if (!file) return r('⚠️ الملف غير موجود.', [[{ text: '⬅️ رجوع', nav: { action: 'browse_f', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }]]);
       
       return r(`📄 <b>تفاصيل الملف:</b>\n\n📝 الاسم: ${esc(file.fileName)}\n📦 الحجم: ${esc(file.fileSize)}\n📅 التاريخ: ${esc(file.date)}`, [
-        [{ text: '✏️ تعديل الاسم', nav: { action: 'rename_file_prompt', rowNumber: file.rowNumber, oldName: file.fileName, year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }],
-        [{ text: '🗑 حذف', nav: { action: 'delete_file', rowNumber: file.rowNumber, year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }],
+        [{ text: '✏️ تعديل الاسم', nav: { action: 'rename_file_prompt', fileIndex: nav.fileIndex, rowNumber: file.rowNumber, year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }],
+        [{ text: '🗑 حذف', nav: { action: 'delete_file', rowNumber: file.rowNumber, fileIndex: nav.fileIndex, year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }],
         [{ text: '⬅️ رجوع', nav: { action: 'browse_f', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }]
       ]);
     }
 
     if (A === 'rename_file_prompt') {
-      await setState({ action: 'awaiting_file_rename', rowNumber: nav.rowNumber, oldName: nav.oldName, year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category });
-      return r(`📝 <b>تعديل اسم الملف</b>\n\nالاسم الحالي: (<b>${esc(nav.oldName)}</b>)\n\n✍️ أرسل الاسم الجديد الآن.`, [[{ text: '❌ إلغاء', nav: { action: 'file_manage', fileIndex: nav.fileIndex, year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }]]);
+      const res = await appsScript({ action: 'get_admin_data', level: 'files', year: nav.year, term: nav.term, subject: subjectName, type: nav.type, category: nav.category });
+      const file = (res.success && res.data && nav.fileIndex !== null && nav.fileIndex !== undefined)
+        ? res.data[nav.fileIndex]
+        : (res.data || []).find(f => String(f.rowNumber) === String(nav.rowNumber));
+
+      if (!file) {
+        return r('⚠️ تعذر العثور على الملف.', [[{ text: '⬅️ رجوع', nav: { action: 'browse_f', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }]]);
+      }
+
+      await setState({ action: 'awaiting_file_rename', rowNumber: file.rowNumber, oldName: file.fileName, year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category });
+      return r(`📝 <b>تعديل اسم الملف</b>\n\nالاسم الحالي: (<b>${esc(file.fileName)}</b>)\n\n✍️ أرسل الاسم الجديد الآن.`, [[{ text: '❌ إلغاء', nav: { action: 'file_manage', fileIndex: nav.fileIndex, year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category } }]]);
     }
 
     if (A === 'await_upload') {
@@ -257,13 +281,17 @@ async function handleUpdate(update, path, chatId, TOKEN) {
     }
 
     if (A === 'add_cat_prompt') {
-      await setState({ action: 'awaiting_cat_add_ar', year: nav.year, term: nav.term, subject: subjectName, type: nav.type });
+      await setState({ action: 'awaiting_cat_add_ar', year: nav.year, term: nav.term, subject: subjectName, subjectIndex: nav.subjectIndex, type: nav.type });
       return r(`📝 <b>إضافة فئة</b>\n\n✍️ أرسل الاسم بالعربية.`, [[{ text: '❌ إلغاء', nav: { action: 'cat_list', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type } }]]);
     }
 
     if (A === 'rename_cat_prompt') {
-      await setState({ action: 'awaiting_cat_rename', id: nav.category, year: nav.year, term: nav.term, subject: subjectName, type: nav.type });
-      return r(`📝 <b>تعديل الفئة</b> (<b>${esc(nav.categoryName || nav.category)}</b>)\n\n✍️ أرسل الاسم الجديد (عربي | إنجليزي).`, [[{ text: '❌ إلغاء', nav: { action: 'cat_list', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type } }]]);
+      const catRes = await appsScript({ action: 'get_categories', year: nav.year, term: nav.term, subject: subjectName, type: nav.type });
+      const foundCat = catRes.success && catRes.data ? catRes.data.find(c => c.id === nav.category) : null;
+      const catLabel = foundCat ? foundCat.nameAr : nav.category;
+
+      await setState({ action: 'awaiting_cat_rename', id: nav.category, year: nav.year, term: nav.term, subject: subjectName, subjectIndex: nav.subjectIndex, type: nav.type });
+      return r(`📝 <b>تعديل الفئة</b> (<b>${esc(catLabel)}</b>)\n\n✍️ أرسل الاسم الجديد (عربي | إنجليزي).`, [[{ text: '❌ إلغاء', nav: { action: 'cat_list', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type } }]]);
     }
 
     if (A === 'delete_subject') {
@@ -287,6 +315,13 @@ async function handleUpdate(update, path, chatId, TOKEN) {
       return renderNav({ action: 'browse_f', year: nav.year, term: nav.term, subjectIndex: nav.subjectIndex, type: nav.type, category: nav.category }, { send: false, messageId });
     }
 
+    if (A === 'confirm_delete_news') {
+      return r(`🗑 <b>تأكيد الحذف</b>\n\nهل تريد حذف هذا العنصر من الأخبار/التعميمات؟`, [
+        [{ text: '🗑 نعم، احذف', nav: { action: 'delete_news', rowNumber: nav.rowNumber } }],
+        [{ text: '⬅️ رجوع', nav: { action: 'news_list' } }]
+      ]);
+    }
+
     if (A === 'delete_news') {
       const res = await appsScript({ action: 'delete_file', rowNumber: nav.rowNumber });
       if (!res.success) return r('⚠️ ' + esc(res.error), [[{ text: '⬅️ رجوع', nav: { action: 'news_list' } }]]);
@@ -296,8 +331,8 @@ async function handleUpdate(update, path, chatId, TOKEN) {
 
     if (A === 'news_list') {
       const res = await appsScript({ action: 'get_news_files' });
-      return r(res.data?.length ? '📢 <b>الأخبار والتعميمات الحالية</b>' : '⚠️ لا توجد أخبار.', [
-        ...(res.success && res.data?.length ? res.data.map(f => [{ text: `📄 ${esc(f.fileName)} (${f.category === 'announcement' ? 'إعلان' : 'تعميم'})`, nav: { action: 'delete_news', rowNumber: f.rowNumber } }]) : []),
+      return r(res.data?.length ? '📢 <b>الأخبار والتعميمات الحالية</b>\n\nاختر عنصراً لإدارته:' : '⚠️ لا توجد أخبار.', [
+        ...(res.success && res.data?.length ? res.data.map(f => [{ text: `📄 ${esc(f.fileName)} (${f.category === 'announcement' ? 'خبر/إعلان' : 'تعميم'})`, nav: { action: 'confirm_delete_news', rowNumber: f.rowNumber } }]) : []),
         [{ text: '🏠 الرئيسية', nav: { action: 'main' } }]
       ]);
     }
@@ -309,15 +344,14 @@ async function handleUpdate(update, path, chatId, TOKEN) {
     
     if (data.startsWith('n|')) {
       const parts = data.split('|');
-      // parts: ['n', 'action', 'year', 'term', 'subjectIndex', 'type', 'category', 'fileIndex', 'rowNumber']
       const nav = {
         action: parts[1],
         year: parts[2] || '',
         term: parts[3] || '',
-        subjectIndex: parts[4] !== undefined && parts[4] !== '' ? parseInt(parts[4]) : null,
+        subjectIndex: parts[4] !== undefined && parts[4] !== '' ? parseInt(parts[4], 10) : null,
         type: parts[5] || '',
         category: parts[6] || '',
-        fileIndex: parts[7] !== undefined && parts[7] !== '' ? parseInt(parts[7]) : null,
+        fileIndex: parts[7] !== undefined && parts[7] !== '' ? parseInt(parts[7], 10) : null,
         rowNumber: parts[8] || ''
       };
       
@@ -372,7 +406,7 @@ async function handleUpdate(update, path, chatId, TOKEN) {
 
       return tg(TOKEN, 'sendMessage', {
         chat_id: chatId, text: `📥 <b>تم الاستلام:</b>\n📄 ${esc(meta.fileName)}\n\nحدد التصنيف:`, parse_mode: 'HTML',
-        reply_markup: { inline_keyboard: [[{ text: '📢 إعلان', callback_data: `cat|announcement|${res.rowNumber}` }, { text: '📌 تعميم', callback_data: `cat|circular|${res.rowNumber}` }]] }
+        reply_markup: { inline_keyboard: [[{ text: '📢 خبر / إعلان', callback_data: `cat|announcement|${res.rowNumber}` }, { text: '📌 تعميم', callback_data: `cat|circular|${res.rowNumber}` }]] }
       });
     }
     if (update.callback_query) return routeCallback(update.callback_query);
@@ -383,7 +417,15 @@ async function handleUpdate(update, path, chatId, TOKEN) {
     if (update.message) {
       const msg = update.message;
       
-      if (msg.text === '/start' || (path === 'admin' && msg.text === '/admin') || (path === 'upload' && msg.text === '/upload')) {
+      if (msg.text === '/admin') {
+        await clearState();
+        return renderNav({ action: 'main' }, { send: true });
+      }
+      if (msg.text === '/upload') {
+        await clearState();
+        return renderNav({ action: 'up_y' }, { send: true });
+      }
+      if (msg.text === '/start') {
         await clearState();
         return renderNav({ action: path === 'upload' ? 'up_y' : 'main' }, { send: true });
       }
@@ -409,9 +451,11 @@ async function handleUpdate(update, path, chatId, TOKEN) {
         return tg(TOKEN, 'sendMessage', { chat_id: chatId, text: '⚠️ خطأ: ' + esc(res.error), parse_mode: 'HTML' });
       }
 
-      if (path === 'admin' && session) {
+      if (session && msg.text) {
+        const txt = msg.text.trim();
+
         if (session.action === 'awaiting_subject') {
-          const res = await appsScript({ action: 'add_subject', year: session.year, term: session.term, subject: msg.text.trim() });
+          const res = await appsScript({ action: 'add_subject', year: session.year, term: session.term, subject: txt });
           await clearState();
           if (res.success) {
             await tg(TOKEN, 'sendMessage', { chat_id: chatId, text: `✅ تمت الإضافة.`, parse_mode: 'HTML' });
@@ -421,7 +465,7 @@ async function handleUpdate(update, path, chatId, TOKEN) {
         }
 
         if (session.action === 'awaiting_rename') {
-          const res = await appsScript({ action: 'rename_subject', year: session.year, term: session.term, oldSubject: session.oldSubject, newSubject: msg.text.trim() });
+          const res = await appsScript({ action: 'rename_subject', year: session.year, term: session.term, oldSubject: session.oldSubject, newSubject: txt });
           await clearState();
           if (res.success) {
             await tg(TOKEN, 'sendMessage', { chat_id: chatId, text: `✅ تم التعديل.`, parse_mode: 'HTML' });
@@ -431,12 +475,12 @@ async function handleUpdate(update, path, chatId, TOKEN) {
         }
 
         if (session.action === 'awaiting_cat_add_ar') {
-          await setState({ action: 'awaiting_cat_add_en', nameAr: msg.text.trim(), year: session.year, term: session.term, subject: session.subject, type: session.type });
-          return tg(TOKEN, 'sendMessage', { chat_id: chatId, text: `✅ العربي: <b>${esc(msg.text.trim())}</b>\n\nأرسل الإنجليزي (أو "تخطي"):`, parse_mode: 'HTML' });
+          await setState({ action: 'awaiting_cat_add_en', nameAr: txt, year: session.year, term: session.term, subject: session.subject, subjectIndex: session.subjectIndex, type: session.type });
+          return tg(TOKEN, 'sendMessage', { chat_id: chatId, text: `✅ العربي: <b>${esc(txt)}</b>\n\nأرسل الإنجليزي (أو "تخطي"):`, parse_mode: 'HTML' });
         }
 
         if (session.action === 'awaiting_cat_add_en') {
-          const nameEn = msg.text.trim() === 'تخطي' ? session.nameAr : msg.text.trim();
+          const nameEn = txt === 'تخطي' ? session.nameAr : txt;
           const res = await appsScript({ action: 'add_category', id: 'c_' + Date.now(), nameAr: session.nameAr, nameEn: nameEn, year: session.year, term: session.term, subject: session.subject, type: session.type });
           await clearState();
           if (res.success) {
@@ -460,7 +504,7 @@ async function handleUpdate(update, path, chatId, TOKEN) {
         }
 
         if (session.action === 'awaiting_file_rename') {
-          const res = await appsScript({ action: 'rename_academic_file', rowNumber: session.rowNumber, newName: msg.text.trim() });
+          const res = await appsScript({ action: 'rename_academic_file', rowNumber: session.rowNumber, newName: txt });
           await clearState();
           if (res.success) {
             await tg(TOKEN, 'sendMessage', { chat_id: chatId, text: `✅ تم التعديل.`, parse_mode: 'HTML' });

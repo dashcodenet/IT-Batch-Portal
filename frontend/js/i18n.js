@@ -5,6 +5,7 @@
 const I18n = {
     currentLang: 'en', // ⭐️ اللغة الافتراضية: الإنجليزية
     translations: {},
+    translationsCache: {},
     isLoaded: false,
 
     async init() {
@@ -32,10 +33,16 @@ const I18n = {
     },
 
     async loadTranslations() {
+        if (this.translationsCache[this.currentLang]) {
+            this.translations = this.translationsCache[this.currentLang];
+            return;
+        }
         try {
-            const response = await fetch(`locales/${this.currentLang}.json?v=${Date.now()}`);
+            const response = await fetch(`locales/${this.currentLang}.json`);
             if (!response.ok) throw new Error('Translation file not found');
-            this.translations = await response.json();
+            const data = await response.json();
+            this.translationsCache[this.currentLang] = data;
+            this.translations = data;
         } catch (error) {
             console.error("[I18n] Failed to load translations:", error);
             this.translations = {};

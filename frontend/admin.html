@@ -13,13 +13,13 @@
         body { background-color: #0F172A !important; margin: 0; font-family: 'Cairo', system-ui, sans-serif; }
     </style>
     <script src="js/lucide.min.js" defer></script>
-    <link rel="stylesheet" href="css/variables.css?v=210">
-    <link rel="stylesheet" href="css/reset.css?v=210">
-    <link rel="stylesheet" href="css/main.css?v=210">
-    <link rel="stylesheet" href="css/components.css?v=210">
-    <link rel="stylesheet" href="css/responsive.css?v=210">
-    <link rel="stylesheet" href="css/toast.css?v=210">
-    <link rel="stylesheet" href="css/admin.css?v=210">
+    <link rel="stylesheet" href="css/variables.css?v=211">
+    <link rel="stylesheet" href="css/reset.css?v=211">
+    <link rel="stylesheet" href="css/main.css?v=211">
+    <link rel="stylesheet" href="css/components.css?v=211">
+    <link rel="stylesheet" href="css/responsive.css?v=211">
+    <link rel="stylesheet" href="css/toast.css?v=211">
+    <link rel="stylesheet" href="css/admin.css?v=211">
 </head>
 <body class="lang-ar admin-body">
 
@@ -49,7 +49,12 @@
             </div>
             <div class="form-group">
                 <label>كلمة المرور (6 أحرف فأكثر)</label>
-                <input type="password" id="setup-password" class="admin-input" dir="ltr" placeholder="••••••••" required minlength="6">
+                <div class="password-field">
+                    <input type="password" id="setup-password" class="admin-input" dir="ltr" placeholder="••••••••" required minlength="6">
+                    <button type="button" id="toggle-setup-pass" class="password-eye" aria-label="إظهار كلمة المرور">
+                        <i data-lucide="eye"></i>
+                    </button>
+                </div>
             </div>
 
             <p id="setup-error" class="admin-error-box" style="display:none;"></p>
@@ -169,7 +174,7 @@
                         <span class="hint-pill">متاح حتى ~4MB عبر Vercel و ~95MB عبر Worker</span>
                     </div>
 
-                    <div class="path-grid">
+                    <div class="path-grid admin-path-grid">
                         <div>
                             <label class="path-label">السنة</label>
                             <select id="up-year" class="admin-select"></select>
@@ -193,7 +198,7 @@
                                 <option value="practical">💻 العملي</option>
                             </select>
                         </div>
-                        <div>
+                        <div class="path-item-full">
                             <label class="path-label">الفئة</label>
                             <div class="inline-add">
                                 <select id="up-category" class="admin-select" disabled></select>
@@ -286,7 +291,7 @@
                         <button type="button" id="fm-refresh-btn" class="btn btn-secondary btn-sm"><i data-lucide="refresh-cw"></i> تحديث</button>
                     </div>
 
-                    <div class="path-grid">
+                    <div class="path-grid admin-path-grid">
                         <div><label class="path-label">السنة</label><select id="fm-year" class="admin-select"></select></div>
                         <div><label class="path-label">الترم</label><select id="fm-term" class="admin-select" disabled></select></div>
                         <div><label class="path-label">المادة</label><select id="fm-subject" class="admin-select" disabled></select></div>
@@ -298,10 +303,15 @@
                                 <option value="practical">💻 العملي</option>
                             </select>
                         </div>
-                        <div><label class="path-label">الفئة</label><select id="fm-category" class="admin-select" disabled></select></div>
+                        <div class="path-item-full"><label class="path-label">الفئة</label><select id="fm-category" class="admin-select" disabled></select></div>
                     </div>
 
-                    <div id="fm-files-list" class="admin-list-wrap" style="margin-top: var(--space-5);">
+                    <div class="admin-search-bar" id="fm-search-wrap" style="display:none;">
+                        <i data-lucide="search"></i>
+                        <input type="text" id="fm-search-input" class="admin-input" placeholder="ابحث بالاسم داخل ملفات هذه الفئة...">
+                    </div>
+
+                    <div id="fm-files-list" class="admin-list-wrap" style="margin-top: var(--space-4);">
                         <div class="empty-box"><i data-lucide="folder-search"></i><p>اختر المسار أعلاه لعرض الملفات وإدارتها</p></div>
                     </div>
                 </div>
@@ -314,7 +324,7 @@
                         <div class="panel-head">
                             <h2><i data-lucide="book"></i> إدارة المواد</h2>
                         </div>
-                        <div class="path-grid" style="grid-template-columns: 1fr 1fr;">
+                        <div class="path-grid admin-path-grid" style="grid-template-columns: 1fr 1fr;">
                             <div><label class="path-label">السنة</label><select id="cur-year" class="admin-select"></select></div>
                             <div><label class="path-label">الترم</label><select id="cur-term" class="admin-select"></select></div>
                         </div>
@@ -329,7 +339,7 @@
                         <div class="panel-head">
                             <h2><i data-lucide="folder-tree"></i> إدارة الفئات</h2>
                         </div>
-                        <div class="path-grid" style="grid-template-columns: 1fr 1fr;">
+                        <div class="path-grid admin-path-grid" style="grid-template-columns: 1fr 1fr;">
                             <div><label class="path-label">المادة</label><select id="cur-cat-subject" class="admin-select"></select></div>
                             <div>
                                 <label class="path-label">القسم</label>
@@ -385,7 +395,14 @@
                             </div>
                             <div id="news-file-group" class="form-group">
                                 <label>صورة، فيديو، أو مرفق (اختياري — يُرفع إلى GitHub)</label>
-                                <input type="file" id="news-file-input" class="admin-input" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.zip">
+                                <input type="file" id="news-file-input" style="display:none;" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.zip">
+                                <div id="news-file-picker" class="news-file-picker" role="button" tabindex="0">
+                                    <div class="news-file-picker-info">
+                                        <div class="news-file-picker-icon"><i data-lucide="paperclip"></i></div>
+                                        <span id="news-file-picker-text" class="news-file-picker-text">اضغط لاختيار صورة أو فيديو أو ملف مرفق...</span>
+                                    </div>
+                                    <button type="button" id="news-file-clear" class="btn btn-danger-soft btn-sm" style="display:none;" title="إزالة المرفق"><i data-lucide="x"></i></button>
+                                </div>
                             </div>
                             <div id="news-ext-group" class="form-group">
                                 <label>أو رابط فيديو / مرجع خارجي (YouTube / Drive — اختياري)</label>
@@ -410,6 +427,10 @@
                             <h2><i data-lucide="list"></i> المنشورات الحالية</h2>
                             <button type="button" id="news-refresh-btn" class="btn btn-secondary btn-sm"><i data-lucide="refresh-cw"></i></button>
                         </div>
+                        <div class="admin-search-bar" style="margin-top:0;">
+                            <i data-lucide="search"></i>
+                            <input type="text" id="news-admin-search-input" class="admin-input" placeholder="ابحث في عنوان أو نص المنشور...">
+                        </div>
                         <div id="admin-news-list" class="admin-list-wrap"></div>
                     </div>
                 </div>
@@ -423,7 +444,7 @@
                             <h2 id="sch-form-title"><i data-lucide="calendar-plus"></i> إضافة / تعديل حصة</h2>
                             <button type="button" id="sch-cancel-edit" class="btn btn-secondary btn-sm" style="display:none;">إلغاء</button>
                         </div>
-                        <div class="path-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: var(--space-3);">
+                        <div class="path-grid admin-path-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: var(--space-3);">
                             <div><label class="path-label">السنة</label><select id="sch-year" class="admin-select"></select></div>
                             <div><label class="path-label">الترم</label><select id="sch-term" class="admin-select"></select></div>
                         </div>
@@ -510,7 +531,12 @@
                                 </div>
                                 <div class="form-group">
                                     <label id="adm-pass-label">كلمة المرور (6 أحرف فأكثر)</label>
-                                    <input type="password" id="adm-password" class="admin-input" dir="ltr" placeholder="••••••••">
+                                    <div class="password-field">
+                                        <input type="password" id="adm-password" class="admin-input" dir="ltr" placeholder="••••••••">
+                                        <button type="button" id="toggle-adm-pass" class="password-eye" aria-label="إظهار كلمة المرور">
+                                            <i data-lucide="eye"></i>
+                                        </button>
+                                    </div>
                                 </div>
                                 <div class="path-grid" style="grid-template-columns: 1fr 1fr;">
                                     <div class="form-group">
@@ -637,10 +663,10 @@
         </div>
     </div>
 
-    <script src="js/config.js?v=210"></script>
-    <script src="js/toast.js?v=210"></script>
-    <script src="js/preview.js?v=210"></script>
-    <script src="js/admin-api.js?v=210"></script>
-    <script src="js/admin.js?v=210"></script>
+    <script src="js/config.js?v=211"></script>
+    <script src="js/toast.js?v=211"></script>
+    <script src="js/preview.js?v=211"></script>
+    <script src="js/admin-api.js?v=211"></script>
+    <script src="js/admin.js?v=211"></script>
 </body>
 </html>

@@ -13,9 +13,49 @@
     border-radius: var(--radius-md);
     font-weight: 600;
     font-size: 0.95rem;
-    transition: all var(--transition-fast);
+    line-height: 1;
+    transition: transform 0.14s ease, background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), opacity 0.15s ease;
     cursor: pointer;
     border: 1px solid transparent;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.btn svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+}
+
+.btn:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.btn:focus-visible,
+.btn-icon:focus-visible,
+.btn-action:focus-visible {
+    outline: 2px solid var(--color-secondary);
+    outline-offset: 2px;
+}
+
+.btn.is-loading {
+    pointer-events: none;
+    opacity: 0.85;
+}
+
+.btn-spin {
+    animation: itpBtnSpin 0.85s linear infinite;
+}
+
+@keyframes itpBtnSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
 }
 
 .btn-primary {
@@ -24,21 +64,21 @@
     box-shadow: var(--shadow-sm);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
     background: var(--color-primary-hover);
     transform: translateY(-2px);
     box-shadow: var(--shadow-md);
 }
 
 .btn-secondary {
-    background: transparent;
-    color: var(--color-primary);
+    background: rgba(148, 163, 184, 0.06);
+    color: var(--color-secondary);
     border-color: var(--color-border-strong);
 }
 
-.btn-secondary:hover {
-    border-color: var(--color-primary);
-    background: rgba(30, 64, 175, 0.05);
+.btn-secondary:hover:not(:disabled) {
+    border-color: var(--color-secondary);
+    background: rgba(56, 189, 248, 0.12);
     transform: translateY(-2px);
 }
 
@@ -50,12 +90,18 @@
     background: var(--color-surface);
     color: var(--color-text-muted);
     border: 1px solid var(--color-border);
+    transition: transform 0.14s ease, color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    cursor: pointer;
 }
 
 .btn-icon:hover {
     color: var(--color-primary);
     border-color: var(--color-primary);
     background: var(--color-bg);
+}
+
+.btn-icon:active {
+    transform: scale(0.92);
 }
 
 /* --- Cards (Glassmorphism) --- */

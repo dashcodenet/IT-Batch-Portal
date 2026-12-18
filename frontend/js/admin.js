@@ -46,6 +46,117 @@ const AdminApp = {
         }
     },
 
+    setBtnLoading(btn, isLoading, loadingText = 'جاري التنفيذ...') {
+        if (!btn) return;
+        if (isLoading) {
+            if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.classList.add('is-loading');
+            btn.innerHTML = `<i data-lucide="loader-2" class="btn-spin"></i> <span>${this.esc(loadingText)}</span>`;
+            if (window.lucide) lucide.createIcons();
+        } else {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+            if (btn.dataset.origHtml) {
+                btn.innerHTML = btn.dataset.origHtml;
+                delete btn.dataset.origHtml;
+                if (window.lucide) lucide.createIcons();
+            }
+        }
+    },
+
+    initPasswordToggle(btnId, inputId) {
+        const btn = document.getElementById(btnId);
+        const inp = document.getElementById(inputId);
+        if (!btn || !inp) return;
+        btn.addEventListener('click', () => {
+            const isPwd = inp.type === 'password';
+            inp.type = isPwd ? 'text' : 'password';
+            btn.innerHTML = `<i data-lucide="${isPwd ? 'eye-off' : 'eye'}"></i>`;
+            if (window.lucide) lucide.createIcons();
+        });
+    },
+
+    openConfirmModal({ title = 'تأكيد الإجراء', message = '', confirmText = 'تأكيد', cancelText = 'إلغاء', danger = false } = {}) {
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = (val) => {
+                if (settled) return;
+                settled = true;
+                this.closeModal();
+                resolve(val);
+            };
+            this.onModalCloseCallback = () => finish(false);
+            this.openModal(title, `
+                <p class="confirm-modal-msg">${this.esc(message)}</p>
+                <div class="confirm-modal-actions">
+                    <button type="button" id="cm-cancel-btn" class="btn btn-secondary btn-sm">${this.esc(cancelText)}</button>
+                    <button type="button" id="cm-ok-btn" class="btn ${danger ? 'btn-danger-soft' : 'btn-primary'} btn-sm">${this.esc(confirmText)}</button>
+                </div>
+            `);
+            document.getElementById('cm-cancel-btn').addEventListener('click', () => finish(false));
+            document.getElementById('cm-ok-btn').addEventListener('click', () => finish(true));
+        });
+    },
+
+    openPromptModal({ title = 'إدخال بيانات', fields = [], confirmText = 'حفظ', cancelText = 'إلغاء' } = {}) {
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = (val) => {
+                if (settled) return;
+                settled = true;
+                this.closeModal();
+                resolve(val);
+            };
+            this.onModalCloseCallback = () => finish(null);
+            const inputsHtml = fields.map((f, idx) => `
+                <div class="form-group">
+                    <label>${this.esc(f.label)}</label>
+                    <input type="${this.esc(f.type || 'text')}" id="pm-field-${idx}" class="admin-input"
+                        value="${this.esc(f.value || '')}" placeholder="${this.esc(f.placeholder || '')}"
+                        ${f.dir ? `dir="${this.esc(f.dir)}"` : ''} ${f.required ? 'required' : ''}>
+                </div>
+            `).join('');
+
+            this.openModal(title, `
+                <form id="pm-modal-form">
+                    ${inputsHtml}
+                    <div class="confirm-modal-actions">
+                        <button type="button" id="pm-cancel-btn" class="btn btn-secondary btn-sm">${this.esc(cancelText)}</button>
+                        <button type="submit" class="btn btn-primary btn-sm">${this.esc(confirmText)}</button>
+                    </div>
+                </form>
+            `);
+            const firstInp = document.getElementById('pm-field-0');
+            if (firstInp) firstInp.focus();
+
+            document.getElementById('pm-cancel-btn').addEventListener('click', () => finish(null));
+            document.getElementById('pm-modal-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const values = {};
+                fields.forEach((f, idx) => {
+                    values[f.key] = document.getElementById(`pm-field-${idx}`).value.trim();
+                });
+                finish(values);
+            });
+        });
+    },
+
+    savePathMemory(prefix, state) {
+        try {
+            const current = JSON.parse(localStorage.getItem('itp_admin_paths') || '{}');
+            current[prefix] = { ...(current[prefix] || {}), ...state };
+            localStorage.setItem('itp_admin_paths', JSON.stringify(current));
+        } catch {}
+    },
+
+    getPathMemory(prefix) {
+        try {
+            const current = JSON.parse(localStorage.getItem('itp_admin_paths') || '{}');
+            return current[prefix] || null;
+        } catch { return null; }
+    },
+
     hasPerm(perm) {
         if (!this.admin) return false;
         if (this.admin.role === 'super_admin') return true;
@@ -125,23 +236,16 @@ const AdminApp = {
     },
 
     bindAuthScreens() {
-        const togglePass = document.getElementById('toggle-login-pass');
-        const loginPass = document.getElementById('login-password');
-        if (togglePass && loginPass) {
-            togglePass.addEventListener('click', () => {
-                const isPwd = loginPass.type === 'password';
-                loginPass.type = isPwd ? 'text' : 'password';
-                togglePass.innerHTML = `<i data-lucide="${isPwd ? 'eye-off' : 'eye'}"></i>`;
-                if (window.lucide) lucide.createIcons();
-            });
-        }
+        this.initPasswordToggle('toggle-login-pass', 'login-password');
+        this.initPasswordToggle('toggle-setup-pass', 'setup-password');
+        this.initPasswordToggle('toggle-adm-pass', 'adm-password');
 
         document.getElementById('setup-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const errEl = document.getElementById('setup-error');
             const btn = document.getElementById('setup-submit-btn');
             errEl.style.display = 'none';
-            btn.disabled = true;
+            this.setBtnLoading(btn, true, 'جاري التأسيس...');
 
             try {
                 const res = await AdminApi.callGas('setup_super_admin', {
@@ -163,7 +267,7 @@ const AdminApp = {
                 errEl.textContent = 'تعذر الاتصال بالخادم';
                 errEl.style.display = 'block';
             } finally {
-                btn.disabled = false;
+                this.setBtnLoading(btn, false);
             }
         });
 
@@ -172,7 +276,7 @@ const AdminApp = {
             const errEl = document.getElementById('login-error');
             const btn = document.getElementById('login-submit-btn');
             errEl.style.display = 'none';
-            btn.disabled = true;
+            this.setBtnLoading(btn, true, 'جاري الدخول...');
 
             try {
                 const res = await AdminApi.callGas('login', {
@@ -193,7 +297,7 @@ const AdminApp = {
                 errEl.textContent = 'تعذر الاتصال بالخادم';
                 errEl.style.display = 'block';
             } finally {
-                btn.disabled = false;
+                this.setBtnLoading(btn, false);
             }
         });
     },
@@ -221,9 +325,60 @@ const AdminApp = {
         this.populateAllowedYearsSelects();
         this.showScreen('app');
         this.loadOverviewStats();
+        this.restoreSavedPaths();
 
         if (firstVisible) {
             this.switchTab(firstVisible);
+        }
+    },
+
+    async restoreSavedPaths() {
+        for (const prefix of ['up', 'fm']) {
+            const mem = this.getPathMemory(prefix);
+            const yr = document.getElementById(`${prefix}-year`);
+            const tm = document.getElementById(`${prefix}-term`);
+            const sb = document.getElementById(`${prefix}-subject`);
+            const ty = document.getElementById(`${prefix}-type`);
+            const ct = document.getElementById(`${prefix}-category`);
+            if (!mem || !yr || !mem.year) continue;
+            if (!Array.from(yr.options).some(o => o.value === mem.year)) continue;
+            yr.value = mem.year;
+            yr.dispatchEvent(new Event('change'));
+            if (!mem.term || !tm) continue;
+            tm.value = mem.term;
+            try {
+                const res = await AdminApi.callGas('get_curriculum_data', { level: 'subjects', year: yr.value, term: tm.value });
+                if (res.success && sb) {
+                    this.fillSelect(sb, res.data || []);
+                    sb.disabled = false;
+                    if (prefix === 'up') {
+                        const addSubj = document.getElementById('up-quick-add-subj');
+                        if (addSubj) addSubj.disabled = !this.hasPerm('subjects');
+                    }
+                    if (mem.subject && Array.from(sb.options).some(o => o.value === mem.subject)) {
+                        sb.value = mem.subject;
+                        ty.disabled = false;
+                        if (mem.type && ty) {
+                            ty.value = mem.type;
+                            const catRes = await AdminApi.callGas('get_categories', {
+                                year: yr.value, term: tm.value, subject: sb.value, type: ty.value
+                            });
+                            if (catRes.success && ct) {
+                                this.fillSelect(ct, catRes.data || [], 'nameAr', 'id');
+                                ct.disabled = false;
+                                if (prefix === 'up') {
+                                    const addCat = document.getElementById('up-quick-add-cat');
+                                    if (addCat) addCat.disabled = !this.hasPerm('subjects');
+                                }
+                                if (mem.category && Array.from(ct.options).some(o => o.value === mem.category)) {
+                                    ct.value = mem.category;
+                                    if (prefix === 'fm') this.loadFilesList();
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch {}
         }
     },
 
@@ -290,15 +445,21 @@ const AdminApp = {
             `);
             document.getElementById('own-pass-form').addEventListener('submit', async (e) => {
                 e.preventDefault();
-                const res = await AdminApi.callGas('change_password', {
-                    oldPassword: document.getElementById('own-old-pass').value,
-                    newPassword: document.getElementById('own-new-pass').value
-                });
-                if (res.success) {
-                    this.closeModal();
-                    this.toast('تم تحديث كلمة المرور بنجاح', 'success');
-                } else {
-                    this.toast(res.error || 'فشل التحديث', 'error');
+                const btn = e.target.querySelector('button[type="submit"]');
+                this.setBtnLoading(btn, true, 'جاري التحديث...');
+                try {
+                    const res = await AdminApi.callGas('change_password', {
+                        oldPassword: document.getElementById('own-old-pass').value,
+                        newPassword: document.getElementById('own-new-pass').value
+                    });
+                    if (res.success) {
+                        this.closeModal();
+                        this.toast('تم تحديث كلمة المرور بنجاح', 'success');
+                    } else {
+                        this.toast(res.error || 'فشل التحديث', 'error');
+                    }
+                } finally {
+                    this.setBtnLoading(btn, false);
                 }
             });
         });
@@ -334,8 +495,17 @@ const AdminApp = {
 
     bindModal() {
         const modal = document.getElementById('admin-modal');
-        document.getElementById('admin-modal-close').addEventListener('click', () => this.closeModal());
-        modal.addEventListener('click', (e) => { if (e.target === modal) this.closeModal(); });
+        const dismiss = () => {
+            if (typeof this.onModalCloseCallback === 'function') {
+                const cb = this.onModalCloseCallback;
+                this.onModalCloseCallback = null;
+                cb();
+            } else {
+                this.closeModal();
+            }
+        };
+        document.getElementById('admin-modal-close').addEventListener('click', dismiss);
+        modal.addEventListener('click', (e) => { if (e.target === modal) dismiss(); });
     },
 
     openModal(title, html) {
@@ -346,6 +516,7 @@ const AdminApp = {
     },
 
     closeModal() {
+        this.onModalCloseCallback = null;
         document.getElementById('admin-modal').classList.remove('active');
         document.getElementById('admin-modal-body').innerHTML = '';
     },
@@ -418,43 +589,57 @@ const AdminApp = {
             }
         };
 
-        tm.addEventListener('change', loadSubjs);
+        tm.addEventListener('change', () => { this.savePathMemory('up', { year: yr.value, term: tm.value, subject: '', type: '', category: '' }); loadSubjs(); });
         sb.addEventListener('change', () => {
+            this.savePathMemory('up', { year: yr.value, term: tm.value, subject: sb.value, type: '', category: '' });
             ty.value = ''; ty.disabled = !sb.value;
             resetSelect(ct, true);
             btnAddCat.disabled = true;
         });
-        ty.addEventListener('change', loadCats);
+        ty.addEventListener('change', () => { this.savePathMemory('up', { year: yr.value, term: tm.value, subject: sb.value, type: ty.value, category: '' }); loadCats(); });
+        ct.addEventListener('change', () => { this.savePathMemory('up', { year: yr.value, term: tm.value, subject: sb.value, type: ty.value, category: ct.value }); });
 
-        btnAddSubj.addEventListener('click', () => {
-            const name = prompt('أدخل اسم المادة الجديدة:');
-            if (!name || !name.trim()) return;
-            AdminApi.callGas('add_subject', { year: yr.value, term: tm.value, subject: name.trim() }).then(res => {
-                if (res.success) {
-                    this.toast('تمت إضافة المادة', 'success');
-                    loadSubjs().then(() => { sb.value = name.trim(); sb.dispatchEvent(new Event('change')); });
-                } else {
-                    this.toast(res.error || 'فشلت الإضافة', 'error');
-                }
+        btnAddSubj.addEventListener('click', async () => {
+            const vals = await this.openPromptModal({
+                title: 'إضافة مادة جديدة',
+                fields: [{ key: 'name', label: 'اسم المادة', placeholder: 'مثال: هياكل البيانات', required: true }],
+                confirmText: 'إضافة المادة'
             });
+            if (!vals || !vals.name) return;
+            const res = await AdminApi.callGas('add_subject', { year: yr.value, term: tm.value, subject: vals.name });
+            if (res.success) {
+                this.toast('تمت إضافة المادة', 'success');
+                await loadSubjs();
+                sb.value = vals.name;
+                sb.dispatchEvent(new Event('change'));
+            } else {
+                this.toast(res.error || 'فشلت الإضافة', 'error');
+            }
         });
 
-        btnAddCat.addEventListener('click', () => {
-            const nameAr = prompt('اسم الفئة بالعربية:');
-            if (!nameAr || !nameAr.trim()) return;
-            const nameEn = prompt('اسم الفئة بالإنجليزية (اختياري):') || nameAr.trim();
-            const catId = 'c_' + Date.now();
-            AdminApi.callGas('add_category', {
-                id: catId, nameAr: nameAr.trim(), nameEn: nameEn.trim(),
-                year: yr.value, term: tm.value, subject: sb.value, type: ty.value
-            }).then(res => {
-                if (res.success) {
-                    this.toast('تمت إضافة الفئة', 'success');
-                    loadCats().then(() => { ct.value = catId; });
-                } else {
-                    this.toast(res.error || 'فشلت الإضافة', 'error');
-                }
+        btnAddCat.addEventListener('click', async () => {
+            const vals = await this.openPromptModal({
+                title: 'إضافة فئة جديدة',
+                fields: [
+                    { key: 'nameAr', label: 'اسم الفئة بالعربية', placeholder: 'مثال: شرائح المحاضرات', required: true },
+                    { key: 'nameEn', label: 'اسم الفئة بالإنجليزية (اختياري)', placeholder: 'Slides', dir: 'ltr' }
+                ],
+                confirmText: 'إضافة الفئة'
             });
+            if (!vals || !vals.nameAr) return;
+            const catId = 'c_' + Date.now();
+            const res = await AdminApi.callGas('add_category', {
+                id: catId, nameAr: vals.nameAr, nameEn: vals.nameEn || vals.nameAr,
+                year: yr.value, term: tm.value, subject: sb.value, type: ty.value
+            });
+            if (res.success) {
+                this.toast('تمت إضافة الفئة', 'success');
+                await loadCats();
+                ct.value = catId;
+                ct.dispatchEvent(new Event('change'));
+            } else {
+                this.toast(res.error || 'فشلت الإضافة', 'error');
+            }
         });
 
         const dropZone = document.getElementById('up-drop-zone');
@@ -542,7 +727,7 @@ const AdminApp = {
                 }
                 const customName = (releaseNameInp.value || asset.name).trim();
                 const ext = (customName.includes('.') ? customName.split('.').pop() : 'FILE').toUpperCase();
-                importReleaseBtn.disabled = true;
+                this.setBtnLoading(importReleaseBtn, true, 'جاري الربط...');
                 try {
                     const saveRes = await AdminApi.callGas('save_academic_file', {
                         fileId: asset.id,
@@ -564,7 +749,7 @@ const AdminApp = {
                 } catch (err) {
                     this.toast(err.message, 'error');
                 } finally {
-                    importReleaseBtn.disabled = false;
+                    this.setBtnLoading(importReleaseBtn, false);
                 }
             });
         }
@@ -582,7 +767,7 @@ const AdminApp = {
                 const extUrl = document.getElementById('up-ext-url').value.trim();
                 const extType = document.getElementById('up-ext-type').value;
                 const submitBtn = extForm.querySelector('button[type="submit"]');
-                submitBtn.disabled = true;
+                this.setBtnLoading(submitBtn, true, 'جاري الحفظ...');
                 try {
                     const saveRes = await AdminApi.callGas('save_academic_file', {
                         fileName: extName,
@@ -604,7 +789,7 @@ const AdminApp = {
                 } catch (err) {
                     this.toast(err.message, 'error');
                 } finally {
-                    submitBtn.disabled = false;
+                    this.setBtnLoading(submitBtn, false);
                 }
             });
         }
@@ -715,14 +900,18 @@ const AdminApp = {
                 });
                 const dups = dupRes?.data?.duplicates || [];
                 if (dups.length > 0) {
-                    const proceed = confirm(`تنبيه: توجد ملفات بنفس الاسم مسبقاً في هذه الفئة:\n• ${dups.join('\n• ')}\n\nهل تريد الاستمرار برفعها على أي حال؟`);
+                    const proceed = await this.openConfirmModal({
+                        title: 'ملفات مكررة في نفس الفئة',
+                        message: `توجد ملفات بنفس الاسم مسبقاً في هذه الفئة:\n• ${dups.join('\n• ')}\n\nهل تريد الاستمرار برفعها على أي حال؟`,
+                        confirmText: 'متابعة الرفع'
+                    });
                     if (!proceed) return;
                 }
             } catch {}
         }
 
         const startBtn = document.getElementById('up-start-btn');
-        startBtn.disabled = true;
+        this.setBtnLoading(startBtn, true, 'جاري الرفع...');
         let successCount = 0;
 
         for (let i = 0; i < this.uploadQueue.length; i++) {
@@ -777,7 +966,7 @@ const AdminApp = {
             }
         }
 
-        startBtn.disabled = false;
+        this.setBtnLoading(startBtn, false);
         this.loadOverviewStats();
         if (successCount > 0) {
             this.toast(`تم رفع وحفظ ${successCount} ملف بنجاح`, 'success');
@@ -831,8 +1020,15 @@ const AdminApp = {
             if (res.success) { this.fillSelect(ct, res.data || [], 'nameAr', 'id'); ct.disabled = false; }
         });
 
-        ct.addEventListener('change', () => this.loadFilesList());
+        ct.addEventListener('change', () => {
+            this.savePathMemory('fm', { year: yr.value, term: tm.value, subject: sb.value, type: ty.value, category: ct.value });
+            this.loadFilesList();
+        });
         document.getElementById('fm-refresh-btn').addEventListener('click', () => this.loadFilesList());
+        const fmSearch = document.getElementById('fm-search-input');
+        if (fmSearch) {
+            fmSearch.addEventListener('input', () => this.renderFilesList(fmSearch.value));
+        }
     },
 
     async loadFilesList() {
@@ -842,8 +1038,11 @@ const AdminApp = {
         const ty = document.getElementById('fm-type').value;
         const ct = document.getElementById('fm-category').value;
         const wrap = document.getElementById('fm-files-list');
+        const searchWrap = document.getElementById('fm-search-wrap');
+        const searchInp = document.getElementById('fm-search-input');
 
         if (!yr || !tm || !sb || !ty || !ct) {
+            if (searchWrap) searchWrap.style.display = 'none';
             wrap.innerHTML = `<div class="empty-box"><i data-lucide="folder-search"></i><p>اختر المسار كاملاً لعرض الملفات</p></div>`;
             if (window.lucide) lucide.createIcons();
             return;
@@ -855,13 +1054,35 @@ const AdminApp = {
         });
 
         if (!res.success) {
+            if (searchWrap) searchWrap.style.display = 'none';
             wrap.innerHTML = `<div class="admin-error-box">${this.esc(res.error)}</div>`;
             return;
         }
 
         this.currentFilesList = res.data || [];
+        if (searchWrap) searchWrap.style.display = this.currentFilesList.length > 0 ? 'block' : 'none';
+        if (searchInp) searchInp.value = '';
+        this.renderFilesList('');
+    },
+
+    renderFilesList(query = '') {
+        const yr = document.getElementById('fm-year').value;
+        const wrap = document.getElementById('fm-files-list');
+        if (!wrap) return;
+
         if (this.currentFilesList.length === 0) {
             wrap.innerHTML = `<div class="empty-box"><i data-lucide="inbox"></i><p>لا توجد ملفات في هذه الفئة</p></div>`;
+            if (window.lucide) lucide.createIcons();
+            return;
+        }
+
+        const q = String(query || '').trim().toLowerCase();
+        const itemsWithIdx = this.currentFilesList
+            .map((f, idx) => ({ f, idx }))
+            .filter(({ f }) => !q || (f.fileName || '').toLowerCase().includes(q));
+
+        if (itemsWithIdx.length === 0) {
+            wrap.innerHTML = `<div class="empty-box"><i data-lucide="search-x"></i><p>لا توجد ملفات مطابقة للبحث</p></div>`;
             if (window.lucide) lucide.createIcons();
             return;
         }
@@ -869,7 +1090,7 @@ const AdminApp = {
         const canEdit = this.hasPerm('edit');
         const canDelete = this.hasPerm('delete');
 
-        wrap.innerHTML = this.currentFilesList.map((f, idx) => `
+        wrap.innerHTML = itemsWithIdx.map(({ f, idx }) => `
             <div class="admin-row-card">
                 <div class="admin-row-info">
                     <div class="admin-row-title">${this.esc(f.fileName)}</div>
@@ -880,10 +1101,10 @@ const AdminApp = {
                     </div>
                 </div>
                 <div class="admin-row-actions">
-                    <button type="button" class="btn btn-secondary btn-sm fm-preview" data-idx="${idx}" title="معاينة"><i data-lucide="eye"></i></button>
-                    ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm fm-rename" data-idx="${idx}" title="تعديل الاسم"><i data-lucide="pencil"></i></button>` : ''}
-                    ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm fm-move" data-idx="${idx}" title="نقل"><i data-lucide="folder-input"></i></button>` : ''}
-                    ${canDelete ? `<button type="button" class="btn btn-danger-soft btn-sm fm-del" data-idx="${idx}" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}
+                    <button type="button" class="btn btn-preview-soft btn-sm fm-preview" data-idx="${idx}" title="معاينة"><i data-lucide="eye"></i> <span>معاينة</span></button>
+                    ${canEdit ? `<button type="button" class="btn btn-warn-soft btn-sm fm-rename" data-idx="${idx}" title="تعديل الاسم"><i data-lucide="pencil"></i> <span>تعديل</span></button>` : ''}
+                    ${canEdit ? `<button type="button" class="btn btn-info-soft btn-sm fm-move" data-idx="${idx}" title="نقل"><i data-lucide="folder-input"></i> <span>نقل</span></button>` : ''}
+                    ${canDelete ? `<button type="button" class="btn btn-danger-soft btn-sm fm-del" data-idx="${idx}" title="حذف"><i data-lucide="trash-2"></i> <span>حذف</span></button>` : ''}
                 </div>
             </div>
         `).join('');
@@ -1003,9 +1224,13 @@ const AdminApp = {
     },
 
     async deleteFileCompletely(file, year) {
-        if (!confirm(`هل أنت متأكد من حذف الملف نهائياً؟\n"${file.fileName}"\n(سيُحذف من قاعدة البيانات ومن GitHub Releases أيضاً)`)) {
-            return;
-        }
+        const ok = await this.openConfirmModal({
+            title: 'حذف الملف نهائياً',
+            message: `هل أنت متأكد من حذف الملف "${file.fileName}"؟\nسيُحذف من قاعدة البيانات ومن GitHub Releases أيضاً.`,
+            confirmText: 'نعم، حذف نهائي',
+            danger: true
+        });
+        if (!ok) return;
         try {
             if (file.storageType === 'github' && file.githubAssetId) {
                 await AdminApi.deleteFromGitHub(file.githubAssetId, { permission: 'delete', year });
@@ -1044,14 +1269,20 @@ const AdminApp = {
             const inp = document.getElementById('cur-new-subj-name');
             const name = inp.value.trim();
             if (!name) return;
-            const res = await AdminApi.callGas('add_subject', { year: curY.value, term: curT.value, subject: name });
-            if (res.success) {
-                inp.value = '';
-                this.toast('تمت إضافة المادة', 'success');
-                this.loadCurriculumTab();
-                this.loadOverviewStats();
-            } else {
-                this.toast(res.error || 'فشلت الإضافة', 'error');
+            const btn = e.target.querySelector('button[type="submit"]');
+            this.setBtnLoading(btn, true, 'جاري الإضافة...');
+            try {
+                const res = await AdminApi.callGas('add_subject', { year: curY.value, term: curT.value, subject: name });
+                if (res.success) {
+                    inp.value = '';
+                    this.toast('تمت إضافة المادة', 'success');
+                    this.loadCurriculumTab();
+                    this.loadOverviewStats();
+                } else {
+                    this.toast(res.error || 'فشلت الإضافة', 'error');
+                }
+            } finally {
+                this.setBtnLoading(btn, false);
             }
         });
 
@@ -1060,22 +1291,28 @@ const AdminApp = {
             if (!catSubj.value) { this.toast('اختر المادة أولاً', 'error'); return; }
             const ar = document.getElementById('cur-new-cat-ar');
             const en = document.getElementById('cur-new-cat-en');
-            const res = await AdminApi.callGas('add_category', {
-                id: 'c_' + Date.now(),
-                nameAr: ar.value.trim(),
-                nameEn: (en.value.trim() || ar.value.trim()),
-                year: curY.value,
-                term: curT.value,
-                subject: catSubj.value,
-                type: catType.value
-            });
-            if (res.success) {
-                ar.value = ''; en.value = '';
-                this.toast('تمت إضافة الفئة', 'success');
-                this.loadCurriculumCategories();
-                this.loadOverviewStats();
-            } else {
-                this.toast(res.error || 'فشلت الإضافة', 'error');
+            const btn = e.target.querySelector('button[type="submit"]');
+            this.setBtnLoading(btn, true, 'جاري الإضافة...');
+            try {
+                const res = await AdminApi.callGas('add_category', {
+                    id: 'c_' + Date.now(),
+                    nameAr: ar.value.trim(),
+                    nameEn: (en.value.trim() || ar.value.trim()),
+                    year: curY.value,
+                    term: curT.value,
+                    subject: catSubj.value,
+                    type: catType.value
+                });
+                if (res.success) {
+                    ar.value = ''; en.value = '';
+                    this.toast('تمت إضافة الفئة', 'success');
+                    this.loadCurriculumCategories();
+                    this.loadOverviewStats();
+                } else {
+                    this.toast(res.error || 'فشلت الإضافة', 'error');
+                }
+            } finally {
+                this.setBtnLoading(btn, false);
             }
         });
     },
@@ -1104,8 +1341,8 @@ const AdminApp = {
             <div class="admin-row-card">
                 <div class="admin-row-info"><div class="admin-row-title">📚 ${this.esc(s)}</div></div>
                 <div class="admin-row-actions">
-                    <button type="button" class="btn btn-secondary btn-sm subj-ren" data-subj="${this.esc(s)}"><i data-lucide="pencil"></i></button>
-                    <button type="button" class="btn btn-danger-soft btn-sm subj-del" data-subj="${this.esc(s)}"><i data-lucide="trash-2"></i></button>
+                    <button type="button" class="btn btn-warn-soft btn-sm subj-ren" data-subj="${this.esc(s)}" title="تعديل"><i data-lucide="pencil"></i> <span>تعديل</span></button>
+                    <button type="button" class="btn btn-danger-soft btn-sm subj-del" data-subj="${this.esc(s)}" title="حذف"><i data-lucide="trash-2"></i> <span>حذف</span></button>
                 </div>
             </div>
         `).join('');
@@ -1113,9 +1350,13 @@ const AdminApp = {
         list.querySelectorAll('.subj-ren').forEach(btn => {
             btn.addEventListener('click', async () => {
                 const oldS = btn.dataset.subj;
-                const newS = prompt('الاسم الجديد للمادة:', oldS);
-                if (!newS || !newS.trim() || newS.trim() === oldS) return;
-                const r = await AdminApi.callGas('rename_subject', { year: yr, term: tm, oldSubject: oldS, newSubject: newS.trim() });
+                const vals = await this.openPromptModal({
+                    title: 'تعديل اسم المادة',
+                    fields: [{ key: 'name', label: 'الاسم الجديد للمادة', value: oldS, required: true }],
+                    confirmText: 'حفظ الاسم'
+                });
+                if (!vals || !vals.name || vals.name === oldS) return;
+                const r = await AdminApi.callGas('rename_subject', { year: yr, term: tm, oldSubject: oldS, newSubject: vals.name });
                 if (r.success) { this.toast('تم تعديل المادة وتحديث ملفاتها', 'success'); this.loadCurriculumTab(); }
                 else this.toast(r.error || 'فشل التعديل', 'error');
             });
@@ -1124,7 +1365,13 @@ const AdminApp = {
         list.querySelectorAll('.subj-del').forEach(btn => {
             btn.addEventListener('click', async () => {
                 const s = btn.dataset.subj;
-                if (!confirm(`حذف المادة "${s}"؟`)) return;
+                const ok = await this.openConfirmModal({
+                    title: 'حذف المادة',
+                    message: `هل تريد حذف المادة "${s}"؟`,
+                    confirmText: 'حذف المادة',
+                    danger: true
+                });
+                if (!ok) return;
                 const r = await AdminApi.callGas('delete_subject', { year: yr, term: tm, subject: s });
                 if (r.success) { this.toast('تم حذف المادة', 'success'); this.loadCurriculumTab(); this.loadOverviewStats(); }
                 else this.toast(r.error || 'تعذر الحذف', 'error');
@@ -1161,18 +1408,24 @@ const AdminApp = {
                     <div class="admin-row-meta"><span>${this.esc(c.nameEn)}</span></div>
                 </div>
                 <div class="admin-row-actions">
-                    <button type="button" class="btn btn-secondary btn-sm cat-ren" data-id="${this.esc(c.id)}" data-ar="${this.esc(c.nameAr)}" data-en="${this.esc(c.nameEn)}"><i data-lucide="pencil"></i></button>
-                    <button type="button" class="btn btn-danger-soft btn-sm cat-del" data-id="${this.esc(c.id)}" data-ar="${this.esc(c.nameAr)}"><i data-lucide="trash-2"></i></button>
+                    <button type="button" class="btn btn-warn-soft btn-sm cat-ren" data-id="${this.esc(c.id)}" data-ar="${this.esc(c.nameAr)}" data-en="${this.esc(c.nameEn)}" title="تعديل"><i data-lucide="pencil"></i> <span>تعديل</span></button>
+                    <button type="button" class="btn btn-danger-soft btn-sm cat-del" data-id="${this.esc(c.id)}" data-ar="${this.esc(c.nameAr)}" title="حذف"><i data-lucide="trash-2"></i> <span>حذف</span></button>
                 </div>
             </div>
         `).join('');
 
         list.querySelectorAll('.cat-ren').forEach(btn => {
             btn.addEventListener('click', async () => {
-                const ar = prompt('الاسم بالعربية:', btn.dataset.ar);
-                if (!ar || !ar.trim()) return;
-                const en = prompt('الاسم بالإنجليزية:', btn.dataset.en) || ar.trim();
-                const r = await AdminApi.callGas('rename_category', { id: btn.dataset.id, nameAr: ar.trim(), nameEn: en.trim() });
+                const vals = await this.openPromptModal({
+                    title: 'تعديل الفئة',
+                    fields: [
+                        { key: 'nameAr', label: 'الاسم بالعربية', value: btn.dataset.ar, required: true },
+                        { key: 'nameEn', label: 'الاسم بالإنجليزية', value: btn.dataset.en, dir: 'ltr' }
+                    ],
+                    confirmText: 'حفظ الفئة'
+                });
+                if (!vals || !vals.nameAr) return;
+                const r = await AdminApi.callGas('rename_category', { id: btn.dataset.id, nameAr: vals.nameAr, nameEn: vals.nameEn || vals.nameAr });
                 if (r.success) { this.toast('تم تحديث الفئة', 'success'); this.loadCurriculumCategories(); }
                 else this.toast(r.error || 'فشل التحديث', 'error');
             });
@@ -1180,7 +1433,13 @@ const AdminApp = {
 
         list.querySelectorAll('.cat-del').forEach(btn => {
             btn.addEventListener('click', async () => {
-                if (!confirm(`حذف الفئة "${btn.dataset.ar}"؟`)) return;
+                const ok = await this.openConfirmModal({
+                    title: 'حذف الفئة',
+                    message: `هل تريد حذف الفئة "${btn.dataset.ar}"؟`,
+                    confirmText: 'حذف الفئة',
+                    danger: true
+                });
+                if (!ok) return;
                 const r = await AdminApi.callGas('delete_category', { id: btn.dataset.id });
                 if (r.success) { this.toast('تم حذف الفئة', 'success'); this.loadCurriculumCategories(); this.loadOverviewStats(); }
                 else this.toast(r.error || 'تعذر الحذف', 'error');
@@ -1197,6 +1456,47 @@ const AdminApp = {
         document.getElementById('news-refresh-btn').addEventListener('click', () => this.loadNewsList());
         document.getElementById('news-cancel-edit').addEventListener('click', () => this.resetNewsForm());
 
+        const newsSearch = document.getElementById('news-admin-search-input');
+        if (newsSearch) {
+            newsSearch.addEventListener('input', () => this.renderNewsList(newsSearch.value));
+        }
+
+        // منتقي مرفق الأخبار المخصص
+        const fileInp = document.getElementById('news-file-input');
+        const picker = document.getElementById('news-file-picker');
+        const pickerText = document.getElementById('news-file-picker-text');
+        const pickerClear = document.getElementById('news-file-clear');
+        const syncNewsPicker = () => {
+            const f = fileInp?.files?.[0];
+            if (!pickerText) return;
+            if (f) {
+                pickerText.textContent = `${f.name} (${this.formatSize(f.size)})`;
+                pickerText.classList.add('has-file');
+                if (pickerClear) pickerClear.style.display = 'inline-flex';
+            } else {
+                pickerText.textContent = 'اضغط لاختيار صورة أو فيديو أو ملف مرفق...';
+                pickerText.classList.remove('has-file');
+                if (pickerClear) pickerClear.style.display = 'none';
+            }
+        };
+        if (picker && fileInp) {
+            picker.addEventListener('click', (e) => {
+                if (e.target.closest('#news-file-clear')) return;
+                fileInp.click();
+            });
+            picker.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInp.click(); }
+            });
+            fileInp.addEventListener('change', syncNewsPicker);
+        }
+        if (pickerClear && fileInp) {
+            pickerClear.addEventListener('click', (e) => {
+                e.stopPropagation();
+                fileInp.value = '';
+                syncNewsPicker();
+            });
+        }
+
         const catSel = document.getElementById('news-category');
         const allowRow = document.getElementById('news-allow-comments-row');
         const syncCommentsRow = () => {
@@ -1209,7 +1509,7 @@ const AdminApp = {
         document.getElementById('news-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('news-submit-btn');
-            btn.disabled = true;
+            this.setBtnLoading(btn, true, 'جاري النشر...');
 
             try {
                 const editRow = document.getElementById('news-edit-row').value;
@@ -1241,8 +1541,7 @@ const AdminApp = {
                     if (!res.success) throw new Error(res.error || 'فشل التحديث');
                     this.toast('تم تحديث المنشور بنجاح', 'success');
                 } else {
-                    const fileInput = document.getElementById('news-file-input');
-                    const file = fileInput.files && fileInput.files[0];
+                    const file = fileInp.files && fileInp.files[0];
 
                     if (file) {
                         const upRes = await AdminApi.uploadToGitHub(file, { permission: 'news' });
@@ -1272,13 +1571,20 @@ const AdminApp = {
             } catch (err) {
                 this.toast(err.message || 'حدث خطأ', 'error');
             } finally {
-                btn.disabled = false;
+                this.setBtnLoading(btn, false);
             }
         });
     },
 
     resetNewsForm() {
         document.getElementById('news-form').reset();
+        const pickerText = document.getElementById('news-file-picker-text');
+        const pickerClear = document.getElementById('news-file-clear');
+        if (pickerText) {
+            pickerText.textContent = 'اضغط لاختيار صورة أو فيديو أو ملف مرفق...';
+            pickerText.classList.remove('has-file');
+        }
+        if (pickerClear) pickerClear.style.display = 'none';
         document.getElementById('news-edit-row').value = '';
         document.getElementById('news-edit-fileid').value = '';
         document.getElementById('news-file-group').style.display = 'block';
@@ -1304,12 +1610,31 @@ const AdminApp = {
             return;
         }
         this.currentNewsList = res.data || [];
+        const searchInp = document.getElementById('news-admin-search-input');
+        this.renderNewsList(searchInp ? searchInp.value : '');
+    },
+
+    renderNewsList(query = '') {
+        const wrap = document.getElementById('admin-news-list');
+        if (!wrap) return;
+
         if (this.currentNewsList.length === 0) {
             wrap.innerHTML = `<div class="empty-box"><p>لا توجد أخبار أو تعاميم منشورة</p></div>`;
             return;
         }
 
-        wrap.innerHTML = this.currentNewsList.map((n, idx) => `
+        const q = String(query || '').trim().toLowerCase();
+        const filtered = this.currentNewsList
+            .map((n, idx) => ({ n, idx }))
+            .filter(({ n }) => !q || `${n.titleAr || ''} ${n.titleEn || ''} ${n.bodyAr || ''} ${n.fileName || ''}`.toLowerCase().includes(q));
+
+        if (filtered.length === 0) {
+            wrap.innerHTML = `<div class="empty-box"><i data-lucide="search-x"></i><p>لا توجد منشورات مطابقة للبحث</p></div>`;
+            if (window.lucide) lucide.createIcons();
+            return;
+        }
+
+        wrap.innerHTML = filtered.map(({ n, idx }) => `
             <div class="admin-row-card">
                 <div class="admin-row-info">
                     <div class="admin-row-title">${n.pinned ? '📌 ' : ''}${this.esc(n.titleAr || n.fileName)}</div>
@@ -1321,10 +1646,10 @@ const AdminApp = {
                     </div>
                 </div>
                 <div class="admin-row-actions">
-                    ${n.previewUrl ? `<button type="button" class="btn btn-secondary btn-sm nw-view" data-idx="${idx}" title="معاينة"><i data-lucide="eye"></i></button>` : ''}
-                    ${n.category === 'announcement' ? `<button type="button" class="btn btn-secondary btn-sm nw-comments" data-idx="${idx}" title="إدارة التعليقات"><i data-lucide="message-square"></i></button>` : ''}
-                    <button type="button" class="btn btn-secondary btn-sm nw-edit" data-idx="${idx}" title="تعديل"><i data-lucide="pencil"></i></button>
-                    <button type="button" class="btn btn-danger-soft btn-sm nw-del" data-idx="${idx}" title="حذف"><i data-lucide="trash-2"></i></button>
+                    ${n.previewUrl ? `<button type="button" class="btn btn-preview-soft btn-sm nw-view" data-idx="${idx}" title="معاينة"><i data-lucide="eye"></i> <span>معاينة</span></button>` : ''}
+                    ${n.category === 'announcement' ? `<button type="button" class="btn btn-info-soft btn-sm nw-comments" data-idx="${idx}" title="التعليقات"><i data-lucide="message-square"></i> <span>التعليقات</span></button>` : ''}
+                    <button type="button" class="btn btn-warn-soft btn-sm nw-edit" data-idx="${idx}" title="تعديل"><i data-lucide="pencil"></i> <span>تعديل</span></button>
+                    <button type="button" class="btn btn-danger-soft btn-sm nw-del" data-idx="${idx}" title="حذف"><i data-lucide="trash-2"></i> <span>حذف</span></button>
                 </div>
             </div>
         `).join('');
@@ -1367,6 +1692,7 @@ const AdminApp = {
                 document.getElementById('news-cancel-edit').style.display = 'inline-flex';
                 document.getElementById('news-form-title').innerHTML = '<i data-lucide="pencil"></i> تعديل المنشور';
                 document.getElementById('news-submit-btn').innerHTML = '<i data-lucide="save"></i> حفظ التعديلات';
+                document.getElementById('tab-news').scrollIntoView({ behavior: 'smooth', block: 'start' });
                 if (window.lucide) lucide.createIcons();
             });
         });
@@ -1374,7 +1700,14 @@ const AdminApp = {
         wrap.querySelectorAll('.nw-del').forEach(btn => {
             btn.addEventListener('click', async () => {
                 const n = this.currentNewsList[Number(btn.dataset.idx)];
-                if (!n || !confirm(`حذف "${n.titleAr || n.fileName}" نهائياً؟`)) return;
+                if (!n) return;
+                const ok = await this.openConfirmModal({
+                    title: 'حذف المنشور نهائياً',
+                    message: `هل تريد حذف "${n.titleAr || n.fileName}" ومرفقه نهائياً؟`,
+                    confirmText: 'حذف المنشور',
+                    danger: true
+                });
+                if (!ok) return;
                 try {
                     if (n.storageType === 'github' && n.githubAssetId) {
                         await AdminApi.deleteFromGitHub(n.githubAssetId, { permission: 'news' });
@@ -1416,7 +1749,7 @@ const AdminApp = {
                         <p style="font-size:0.88rem;color:var(--color-text-muted);margin:4px 0;">${this.esc(c.text)}</p>
                     </div>
                     <div class="admin-row-actions">
-                        <button type="button" class="btn btn-danger-soft btn-sm mod-del-cmt" data-cid="${this.esc(c.id)}" title="حذف التعليق"><i data-lucide="trash-2"></i></button>
+                        <button type="button" class="btn btn-danger-soft btn-sm mod-del-cmt" data-cid="${this.esc(c.id)}" title="حذف التعليق"><i data-lucide="trash-2"></i> <span>حذف</span></button>
                     </div>
                 </div>
             `).join('') + `</div>`;
@@ -1424,13 +1757,14 @@ const AdminApp = {
             bodyEl.querySelectorAll('.mod-del-cmt').forEach(btn => {
                 btn.addEventListener('click', async () => {
                     const cid = btn.dataset.cid;
-                    if (!confirm('حذف هذا التعليق نهائياً؟')) return;
+                    this.setBtnLoading(btn, true, '');
                     const delRes = await AdminApi.callGas('delete_news_comment', { commentId: cid });
                     if (delRes.success) {
                         btn.closest('.admin-row-card').remove();
                         this.toast('تم حذف التعليق', 'success');
                         this.loadNewsList();
                     } else {
+                        this.setBtnLoading(btn, false);
                         this.toast(delRes.error || 'فشل الحذف', 'error');
                     }
                 });
@@ -1452,23 +1786,29 @@ const AdminApp = {
 
         document.getElementById('sch-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const res = await AdminApi.callGas('save_schedule_slot', {
-                id: document.getElementById('sch-edit-id').value,
-                year: document.getElementById('sch-year').value,
-                term: document.getElementById('sch-term').value,
-                dayId: document.getElementById('sch-day').value,
-                type: document.getElementById('sch-type').value,
-                time: document.getElementById('sch-time').value.trim(),
-                subjectAr: document.getElementById('sch-subject-ar').value.trim(),
-                subjectEn: document.getElementById('sch-subject-en').value.trim(),
-                room: document.getElementById('sch-room').value.trim()
-            });
-            if (res.success) {
-                this.toast('تم حفظ الحصة في الجدول', 'success');
-                this.resetScheduleForm();
-                this.loadScheduleList();
-            } else {
-                this.toast(res.error || 'فشل الحفظ', 'error');
+            const btn = document.getElementById('sch-submit-btn');
+            this.setBtnLoading(btn, true, 'جاري الحفظ...');
+            try {
+                const res = await AdminApi.callGas('save_schedule_slot', {
+                    id: document.getElementById('sch-edit-id').value,
+                    year: document.getElementById('sch-year').value,
+                    term: document.getElementById('sch-term').value,
+                    dayId: document.getElementById('sch-day').value,
+                    type: document.getElementById('sch-type').value,
+                    time: document.getElementById('sch-time').value.trim(),
+                    subjectAr: document.getElementById('sch-subject-ar').value.trim(),
+                    subjectEn: document.getElementById('sch-subject-en').value.trim(),
+                    room: document.getElementById('sch-room').value.trim()
+                });
+                if (res.success) {
+                    this.toast('تم حفظ الحصة في الجدول', 'success');
+                    this.resetScheduleForm();
+                    this.loadScheduleList();
+                } else {
+                    this.toast(res.error || 'فشل الحفظ', 'error');
+                }
+            } finally {
+                this.setBtnLoading(btn, false);
             }
         });
     },
@@ -1516,8 +1856,8 @@ const AdminApp = {
                             </div>
                         </div>
                         <div class="admin-row-actions">
-                            <button type="button" class="btn btn-secondary btn-sm sch-edit" data-id="${this.esc(s.id)}"><i data-lucide="pencil"></i></button>
-                            <button type="button" class="btn btn-danger-soft btn-sm sch-del" data-id="${this.esc(s.id)}"><i data-lucide="trash-2"></i></button>
+                            <button type="button" class="btn btn-warn-soft btn-sm sch-edit" data-id="${this.esc(s.id)}" title="تعديل"><i data-lucide="pencil"></i> <span>تعديل</span></button>
+                            <button type="button" class="btn btn-danger-soft btn-sm sch-del" data-id="${this.esc(s.id)}" title="حذف"><i data-lucide="trash-2"></i> <span>حذف</span></button>
                         </div>
                     </div>
                 `).join('')}
@@ -1543,7 +1883,13 @@ const AdminApp = {
 
         wrap.querySelectorAll('.sch-del').forEach(btn => {
             btn.addEventListener('click', async () => {
-                if (!confirm('حذف هذه الحصة من الجدول؟')) return;
+                const ok = await this.openConfirmModal({
+                    title: 'حذف حصة',
+                    message: 'هل تريد حذف هذه الحصة من الجدول الدراسي؟',
+                    confirmText: 'حذف الحصة',
+                    danger: true
+                });
+                if (!ok) return;
                 const r = await AdminApi.callGas('delete_schedule_slot', { id: btn.dataset.id });
                 if (r.success) { this.toast('تم الحذف', 'success'); this.loadScheduleList(); }
                 else this.toast(r.error || 'فشل الحذف', 'error');
@@ -1614,42 +1960,54 @@ const AdminApp = {
                 allowedYears: years.length ? years : ['all']
             };
 
-            let res;
-            if (editId) {
-                payload.id = editId;
-                if (password) payload.newPassword = password;
-                res = await AdminApi.callGas('update_admin', payload);
-            } else {
-                payload.password = password;
-                res = await AdminApi.callGas('create_admin', payload);
-            }
+            const btn = document.getElementById('adm-submit-btn');
+            this.setBtnLoading(btn, true, 'جاري الحفظ...');
+            try {
+                let res;
+                if (editId) {
+                    payload.id = editId;
+                    if (password) payload.newPassword = password;
+                    res = await AdminApi.callGas('update_admin', payload);
+                } else {
+                    payload.password = password;
+                    res = await AdminApi.callGas('create_admin', payload);
+                }
 
-            if (res.success) {
-                this.toast(editId ? 'تم تحديث بيانات المشرف' : 'تم إنشاء حساب المشرف', 'success');
-                this.resetAdminForm();
-                this.loadAdminsList();
-            } else {
-                this.toast(res.error || 'فشل الحفظ', 'error');
+                if (res.success) {
+                    this.toast(editId ? 'تم تحديث بيانات المشرف' : 'تم إنشاء حساب المشرف', 'success');
+                    this.resetAdminForm();
+                    this.loadAdminsList();
+                } else {
+                    this.toast(res.error || 'فشل الحفظ', 'error');
+                }
+            } finally {
+                this.setBtnLoading(btn, false);
             }
         });
 
         document.getElementById('settings-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const res = await AdminApi.callGas('update_site_settings', {
-                settings: {
-                    whatsapp: document.getElementById('set-whatsapp').value.trim(),
-                    telegram: document.getElementById('set-telegram').value.trim(),
-                    instagram: document.getElementById('set-instagram').value.trim(),
-                    github: document.getElementById('set-github').value.trim(),
-                    bannerActive: document.getElementById('set-banner-active').checked ? 'true' : 'false',
-                    bannerAr: document.getElementById('set-banner-ar').value.trim(),
-                    bannerEn: document.getElementById('set-banner-en').value.trim()
+            const btn = e.target.querySelector('button[type="submit"]');
+            this.setBtnLoading(btn, true, 'جاري الحفظ...');
+            try {
+                const res = await AdminApi.callGas('update_site_settings', {
+                    settings: {
+                        whatsapp: document.getElementById('set-whatsapp').value.trim(),
+                        telegram: document.getElementById('set-telegram').value.trim(),
+                        instagram: document.getElementById('set-instagram').value.trim(),
+                        github: document.getElementById('set-github').value.trim(),
+                        bannerActive: document.getElementById('set-banner-active').checked ? 'true' : 'false',
+                        bannerAr: document.getElementById('set-banner-ar').value.trim(),
+                        bannerEn: document.getElementById('set-banner-en').value.trim()
+                    }
+                });
+                if (res.success) {
+                    this.toast('تم حفظ إعدادات الموقع', 'success');
+                } else {
+                    this.toast(res.error || 'فشل الحفظ', 'error');
                 }
-            });
-            if (res.success) {
-                this.toast('تم حفظ إعدادات الموقع', 'success');
-            } else {
-                this.toast(res.error || 'فشل الحفظ', 'error');
+            } finally {
+                this.setBtnLoading(btn, false);
             }
         });
     },
@@ -1699,8 +2057,8 @@ const AdminApp = {
                         </div>
                     </div>
                     <div class="admin-row-actions">
-                        <button type="button" class="btn btn-secondary btn-sm adm-edit" data-id="${this.esc(a.id)}"><i data-lucide="pencil"></i></button>
-                        ${a.id !== this.admin.id ? `<button type="button" class="btn btn-danger-soft btn-sm adm-del" data-id="${this.esc(a.id)}" data-name="${this.esc(a.displayName)}"><i data-lucide="trash-2"></i></button>` : ''}
+                        <button type="button" class="btn btn-warn-soft btn-sm adm-edit" data-id="${this.esc(a.id)}" title="تعديل"><i data-lucide="pencil"></i> <span>تعديل</span></button>
+                        ${a.id !== this.admin.id ? `<button type="button" class="btn btn-danger-soft btn-sm adm-del" data-id="${this.esc(a.id)}" data-name="${this.esc(a.displayName)}" title="حذف"><i data-lucide="trash-2"></i> <span>حذف</span></button>` : ''}
                     </div>
                 </div>
             `;
@@ -1736,7 +2094,13 @@ const AdminApp = {
 
         wrap.querySelectorAll('.adm-del').forEach(btn => {
             btn.addEventListener('click', async () => {
-                if (!confirm(`حذف حساب المشرف "${btn.dataset.name}" نهائياً؟`)) return;
+                const ok = await this.openConfirmModal({
+                    title: 'حذف حساب مشرف',
+                    message: `هل تريد حذف حساب المشرف "${btn.dataset.name}" نهائياً؟`,
+                    confirmText: 'حذف المشرف',
+                    danger: true
+                });
+                if (!ok) return;
                 const r = await AdminApi.callGas('delete_admin', { id: btn.dataset.id });
                 if (r.success) { this.toast('تم حذف المشرف', 'success'); this.loadAdminsList(); }
                 else this.toast(r.error || 'تعذر الحذف', 'error');

@@ -27,6 +27,8 @@
 
         if (catsGrid) catsGrid.innerHTML = '';
         if (stickyControls) stickyControls.style.display = 'none';
+        const filterBar = document.getElementById('file-type-filters');
+        if (filterBar) filterBar.style.display = 'none';
         if (filesContainer) filesContainer.style.display = 'none';
         grid.innerHTML = '';
 
@@ -89,6 +91,8 @@
             if (title) title.textContent = I18n.currentLang === 'ar' ? typeObj.nameAr : typeObj.nameEn;
             const searchWrap = stickyControls.querySelector('.search-wrapper');
             if (searchWrap) searchWrap.style.display = 'none';
+            const filterBar = document.getElementById('file-type-filters');
+            if (filterBar) filterBar.style.display = 'none';
         }
 
         grid.innerHTML = '';
@@ -163,6 +167,63 @@
         return 'file-text';
     }
 
+    function getFileKind(file) {
+        const name = file.name || '';
+        if (file.fileType === 'video' || file.fileType === 'audio' || /\.(mp4|webm|mov|m4v|mkv|avi|ogv|3gp|mp3|wav|ogg|m4a|aac|flac)$/i.test(name)) return 'media';
+        if (file.fileType === 'photo' || /\.(jpg|jpeg|png|webp|gif|svg|bmp)$/i.test(name)) return 'images';
+        if (/\.(pdf|doc|docx|ppt|pptx|odp|xls|xlsx|txt)$/i.test(name)) return 'docs';
+        return 'other';
+    }
+
+    function renderFileTypeFilters(files, listContainer) {
+        const bar = document.getElementById('file-type-filters');
+        if (!bar) return;
+
+        listContainer.dataset.activeKind = 'all';
+        const counts = { all: files.length, docs: 0, media: 0, images: 0, other: 0 };
+        files.forEach(f => {
+            const k = getFileKind(f);
+            counts[k] = (counts[k] || 0) + 1;
+        });
+
+        const nonEmptyKinds = ['docs', 'media', 'images', 'other'].filter(k => counts[k] > 0);
+        if (files.length < 2 || nonEmptyKinds.length <= 1) {
+            bar.style.display = 'none';
+            bar.innerHTML = '';
+            return;
+        }
+
+        const isAr = !window.I18n || I18n.currentLang === 'ar';
+        const labels = {
+            all: isAr ? 'الكل' : 'All',
+            docs: isAr ? 'مستندات' : 'Docs',
+            media: isAr ? 'فيديو وصوت' : 'Media',
+            images: isAr ? 'صور' : 'Images',
+            other: isAr ? 'أكواد وأخرى' : 'Code & Other'
+        };
+
+        const tabs = ['all', ...nonEmptyKinds];
+        bar.innerHTML = tabs.map(k => `
+            <button type="button" class="file-filter-pill ${k === 'all' ? 'active' : ''}" data-kind="${k}">
+                <span>${labels[k]}</span>
+                <span class="file-filter-count">(${counts[k]})</span>
+            </button>
+        `).join('');
+        bar.style.display = 'flex';
+
+        bar.onclick = (e) => {
+            const pill = e.target.closest('.file-filter-pill');
+            if (!pill) return;
+            const kind = pill.dataset.kind || 'all';
+            bar.querySelectorAll('.file-filter-pill').forEach(b => b.classList.toggle('active', b === pill));
+            listContainer.dataset.activeKind = kind;
+            const searchInput = document.getElementById('file-search');
+            if (typeof SearchManager !== 'undefined') {
+                SearchManager.filter(searchInput ? searchInput.value : '', 'files-list');
+            }
+        };
+    }
+
     function recordRecentFile(file, context) {
         try {
             const key = 'itp_recent_files';
@@ -231,6 +292,7 @@
             fileItem.className = 'file-item fade-up';
             fileItem.id = `file-${file.id}`;
             fileItem.setAttribute('data-searchable', `${file.name || ''} ${file.displayAr || ''} ${file.displayEn || ''}`);
+            fileItem.dataset.fileKind = getFileKind(file);
 
             const fileIcon = getFileIcon(file);
 
@@ -286,7 +348,7 @@
             });
 
             const btnShare = document.createElement('button');
-            btnShare.className = 'btn-action btn-fav';
+            btnShare.className = 'btn-action btn-share';
             btnShare.title = I18n.currentLang === 'ar' ? 'مشاركة الرابط' : 'Share link';
             btnShare.innerHTML = `<i data-lucide="share-2"></i>`;
             btnShare.addEventListener('click', () => {
@@ -308,6 +370,7 @@
         });
 
         listContainer.appendChild(fragment);
+        renderFileTypeFilters(category.files, listContainer);
         if (window.lucide) lucide.createIcons();
 
         if (typeof SearchManager !== 'undefined') {

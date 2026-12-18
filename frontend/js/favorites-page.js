@@ -85,6 +85,15 @@
                 }
             });
 
+            const btnShare = document.createElement('button');
+            btnShare.className = 'btn-action btn-share';
+            btnShare.title = (!window.I18n || I18n.currentLang === 'ar') ? 'مشاركة الرابط' : 'Share link';
+            btnShare.innerHTML = `<i data-lucide="share-2"></i>`;
+            btnShare.addEventListener('click', () => {
+                const shareLink = file.downloadUrl || file.previewUrl || window.location.href;
+                if (window.PreviewManager) PreviewManager.copyOrShare(shareLink, safeFileName);
+            });
+
             const btnFav = document.createElement('button');
             btnFav.className = 'btn-action btn-fav active';
             btnFav.innerHTML = `<i data-lucide="heart"></i>`;
@@ -97,6 +106,7 @@
 
             actionsContainer.appendChild(btnPreview);
             actionsContainer.appendChild(btnDownload);
+            actionsContainer.appendChild(btnShare);
             actionsContainer.appendChild(btnFav);
             fragment.appendChild(fileItem);
         });

@@ -170,12 +170,18 @@ const Layout = {
                     <span data-i18n="nav.more">المزيد</span>
                 </button>
             </nav>
+
+            <!-- زر العودة السريعة للأعلى -->
+            <button type="button" id="scroll-top-btn" class="scroll-top-btn" aria-label="العودة للأعلى" title="العودة للأعلى">
+                <i data-lucide="arrow-up" style="width:20px;height:20px;"></i>
+            </button>
         `;
 
         document.body.insertAdjacentHTML('afterbegin', headerHTML);
         document.body.insertAdjacentHTML('beforeend', footerHTML);
 
         this.bindMobileDrawerAndGestures();
+        this.bindScrollTopButton();
         this.loadDynamicSiteConfig();
 
         window.addEventListener('languageChanged', () => {
@@ -252,6 +258,19 @@ const Layout = {
             }
             edgeSwipeCandidate = false;
         }, { passive: true });
+    },
+
+    bindScrollTopButton() {
+        const btn = document.getElementById('scroll-top-btn');
+        if (!btn) return;
+        const toggle = () => {
+            btn.classList.toggle('visible', window.scrollY > 320);
+        };
+        window.addEventListener('scroll', toggle, { passive: true });
+        btn.addEventListener('click', () => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+        toggle();
     },
 
     async loadDynamicSiteConfig() {

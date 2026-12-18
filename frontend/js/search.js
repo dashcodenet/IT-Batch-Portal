@@ -40,12 +40,14 @@ const SearchManager = {
     if (!container) return;
 
     const cards = container.querySelectorAll('[data-searchable]');
+    const activeKind = container.dataset ? (container.dataset.activeKind || 'all') : 'all';
     let visibleCount = 0;
 
-    // إخفاء أو إظهار الملفات بناءً على البحث
+    // إخفاء أو إظهار الملفات بناءً على البحث والفلتر النوعي
     cards.forEach(card => {
       const text = this.normalize(card.dataset.searchable);
-      const match = !q || text.includes(q);
+      const kindMatch = activeKind === 'all' || card.dataset.fileKind === activeKind;
+      const match = kindMatch && (!q || text.includes(q));
       card.style.display = match ? '' : 'none';
       if (match) visibleCount++;
     });
@@ -70,7 +72,7 @@ const SearchManager = {
 
     // إظهار أو إخفاء الرسالة بناءً على عدد النتائج
     if (emptyState) {
-      if (visibleCount === 0 && q !== '') {
+      if (visibleCount === 0 && (q !== '' || activeKind !== 'all')) {
         emptyState.style.display = 'flex';
       } else {
         emptyState.style.display = 'none';

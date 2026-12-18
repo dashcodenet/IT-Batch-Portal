@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/((?!js/|css/|assets/|locales/|pages/|favicon.ico|manifest.json|sw.js).*)",
+      "source": "/((?!api/|js/|css/|assets/|locales/|pages/|.*\\.html$|favicon\\.ico|manifest\\.json|sw\\.js).*)",
       "destination": "/index.html"
     }
   ]

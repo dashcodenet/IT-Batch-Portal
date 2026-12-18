@@ -1,9 +1,15 @@
-const CACHE_NAME = 'itp-cache-v41'; // ⭐️ منع إعادة تحميل البيانات والصور عند تبديل اللغة
+const CACHE_NAME = 'itp-cache-v45';
 const ASSETS_TO_CACHE = [
     '/',
     '/index.html',
     '/materials.html',
     '/files.html',
+    '/news.html',
+    '/announcements.html',
+    '/schedule.html',
+    '/services.html',
+    '/favorites.html',
+    '/about.html',
     '/offline.html',
     '/404.html',
     '/css/variables.css',
@@ -12,8 +18,9 @@ const ASSETS_TO_CACHE = [
     '/css/components.css',
     '/css/responsive.css',
     '/css/pages.css',
-    '/css/whats-new.css', // ⭐️ تمت الإضافة
-    '/css/toast.css',     // ⭐️ تمت الإضافة
+    '/css/schedule.css',
+    '/css/whats-new.css',
+    '/css/toast.css',
     '/js/config.js',
     '/js/api.js',
     '/js/cache.js',
@@ -21,115 +28,83 @@ const ASSETS_TO_CACHE = [
     '/js/toast.js',
     '/js/i18n.js',
     '/js/lang-switcher.js',
+    '/js/preview.js',
     '/js/ui.js',
     '/js/main.js',
+    '/js/materials.js',
+    '/js/files.js',
+    '/js/news.js',
+    '/js/announcements.js',
+    '/js/schedule.js',
+    '/js/favorites.js',
+    '/js/favorites-page.js',
     '/js/pwa.js',
+    '/js/spa.js',
     '/js/layout.js',
-    '/js/whats-new.js',   // ⭐️ تمت الإضافة
+    '/js/whats-new.js',
     '/manifest.json'
 ];
 
-// Install Event - Cache the App Shell
 self.addEventListener('install', (e) => {
     e.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => {
-            return cache.addAll(ASSETS_TO_CACHE);
-        })
+        caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
     );
     self.skipWaiting();
 });
 
-// Activate Event - Clean old caches
 self.addEventListener('activate', (e) => {
     e.waitUntil(
-        caches.keys().then((keys) => {
-            return Promise.all(
-                keys.map((key) => {
-                    if (key !== CACHE_NAME) {
-                        return caches.delete(key);
-                    }
-                })
-            );
-        })
+        caches.keys().then((keys) => Promise.all(
+            keys.map((key) => (key !== CACHE_NAME ? caches.delete(key) : null))
+        ))
     );
     self.clients.claim();
 });
 
-// Fetch Event
 self.addEventListener('fetch', (e) => {
-    // 1. استثناء صارم: لا تعترض أي طلب لـ Cloudflare أو Google Apps Script أو Telegram
+    const reqUrl = e.request.url;
     if (
-        e.request.url.includes('script.google.com') || 
-        e.request.url.includes('macros/echo') || 
-        e.request.url.includes('api.telegram.org') ||
-        e.request.url.includes('workers.dev') ||
-        e.request.url.includes('vercel.app/api') ||
-        e.request.method !== 'GET' // ⭐️ هام: لا تتعامل مع طلبات POST
+        reqUrl.includes('script.google.com') ||
+        reqUrl.includes('macros/echo') ||
+        reqUrl.includes('api.telegram.org') ||
+        reqUrl.includes('workers.dev') ||
+        reqUrl.includes('/api/') ||
+        reqUrl.includes('admin.html') ||
+        reqUrl.includes('admin-upload.html') ||
+        e.request.method !== 'GET'
     ) {
-        return; 
+        return;
     }
 
-    // 2. استراتيجية ملفات HTML (الشبكة أولاً)
     if (e.request.destination === 'document') {
         e.respondWith(
             fetch(e.request)
                 .then((networkResponse) => {
-                    const responseClone = networkResponse.clone();
-                    caches.open(CACHE_NAME).then((cache) => {
-                        cache.put(e.request, responseClone);
-                    });
+                    const clone = networkResponse.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
                     return networkResponse;
                 })
-                .catch(() => {
-                    return caches.match(e.request).then((cachedResponse) => {
-                        return cachedResponse || caches.match('/offline.html');
-                    });
-                })
+                .catch(() => caches.match(e.request).then((c) => c || caches.match('/offline.html')))
         );
         return;
     }
 
-    // 3. استراتيجية ملفات التصميم والجافاسكريبت والخطوط (الكاش أولاً)
     if (e.request.destination === 'style' || e.request.destination === 'script' || e.request.destination === 'font') {
         e.respondWith(
             caches.match(e.request).then((cachedResponse) => {
                 const fetchPromise = fetch(e.request).then((networkResponse) => {
                     if (networkResponse && networkResponse.ok) {
-                        caches.open(CACHE_NAME).then((cache) => {
-                            cache.put(e.request, networkResponse.clone());
-                        });
+                        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, networkResponse.clone()));
                     }
                     return networkResponse;
-                }).catch(() => {
-                    // ⭐️ إصلاح الخطأ الأحمر: إذا فشل الاتصال وكان الملف غير موجود في الكاش، أرجع خطأ 404 بدلاً من الانهيار
-                    return cachedResponse || new Response('', { status: 404, statusText: 'Network Error' });
-                });
-
-                // إذا وجدت الملف في الكاش، أرجعه فوراً
+                }).catch(() => cachedResponse);
                 return cachedResponse || fetchPromise;
             })
         );
         return;
     }
 
-    // 4. الصور والملفات الأخرى (الشبكة أولاً مع الحفظ في الكاش)
     e.respondWith(
-        fetch(e.request)
-            .then((response) => {
-                if (response.ok && e.request.destination === 'image') {
-                    const responseClone = response.clone();
-                    caches.open(CACHE_NAME).then((cache) => {
-                        cache.put(e.request, responseClone);
-                    });
-                }
-                return response;
-            })
-            .catch(() => {
-                return caches.match(e.request).then((cachedResponse) => {
-                    if (cachedResponse) return cachedResponse;
-                    // ⭐️ إذا فشلت الصورة، أرجع استجابة فارغة بدلاً من كسر الصفحة
-                    return new Response('', { status: 404, statusText: 'Image Not Found' });
-                });
-            })
+        caches.match(e.request).then((cachedResponse) => cachedResponse || fetch(e.request))
     );
 });

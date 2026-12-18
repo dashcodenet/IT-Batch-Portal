@@ -3,37 +3,47 @@
  */
 
 var CurriculumService = {
-  getCurriculumData: function(level, year, term) {
+  _checkActorYear: function(actor, yearVal) {
+    if (!actor || actor.role === 'super_admin') return true;
+    const ny = normalizeYear(yearVal);
+    return actor.allowedYears.indexOf('all') !== -1 || actor.allowedYears.indexOf(ny) !== -1;
+  },
+
+  getCurriculumData: function(level, year, term, actor) {
     try {
-      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName('Curriculum');
+      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(CONFIG.CURRICULUM_SHEET);
       let rows = [];
-      
+
       if (sheet) {
         const data = sheet.getDataRange().getValues();
         if (data.length > 1) rows = data.slice(1);
       }
-      
+
       if (level === 'years') {
         const years = new Set(['year-1', 'year-2', 'year-3', 'year-4']);
-        rows.forEach(row => { if (row[0]) years.add(normalizeYear(row[0])); });
-        return createJsonResponse({ success: true, data: Array.from(years) });
+        rows.forEach(function(row) { if (row[0]) years.add(normalizeYear(row[0])); });
+        let arr = Array.from(years);
+        if (actor && actor.role !== 'super_admin' && actor.allowedYears.indexOf('all') === -1) {
+          arr = arr.filter(function(y) { return actor.allowedYears.indexOf(y) !== -1; });
+        }
+        return createJsonResponse({ success: true, data: arr });
       }
 
       if (level === 'terms') {
         const terms = new Set();
         const targetYear = normalizeYear(year);
-        
+
         for (let i = 0; i < rows.length; i++) {
           if (normalizeYear(rows[i][0]) === targetYear && rows[i][1]) {
             terms.add(normalizeTerm(rows[i][1]));
           }
         }
-        
+
         if (terms.size === 0) {
           terms.add('term-1');
           terms.add('term-2');
         }
-        
+
         return createJsonResponse({ success: true, data: Array.from(terms) });
       }
 
@@ -41,9 +51,9 @@ var CurriculumService = {
         const subjects = new Set();
         const targetYear = normalizeYear(year);
         const targetTerm = normalizeTerm(term);
-        rows.forEach(row => { 
+        rows.forEach(function(row) {
           if (normalizeYear(row[0]) === targetYear && normalizeTerm(row[1]) === targetTerm && row[2]) {
-            subjects.add(String(row[2]).trim()); 
+            subjects.add(String(row[2]).trim());
           }
         });
         return createJsonResponse({ success: true, data: Array.from(subjects) });
@@ -54,48 +64,96 @@ var CurriculumService = {
       return createJsonResponse({ success: false, error: error.message });
     }
   },
-  
-  addSubject: function(year, term, subject) {
+
+  addSubject: function(year, term, subject, actor) {
     try {
-      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName('Curriculum');
+      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(CONFIG.CURRICULUM_SHEET);
       if (!sheet) throw new Error("ورقة Curriculum غير موجودة");
-      
+
       const targetYear = normalizeYear(year);
+      if (!this._checkActorYear(actor, targetYear)) {
+        return createJsonResponse({ success: false, code: 'FORBIDDEN', error: "ليست لديك صلاحية على هذه السنة." });
+      }
+
       const targetTerm = normalizeTerm(term);
       const targetSubject = String(subject || '').trim();
       if (!targetSubject) return createJsonResponse({ success: false, error: "اسم المادة مطلوب." });
 
       const data = sheet.getDataRange().getValues();
       for (let i = 1; i < data.length; i++) {
-        if (normalizeYear(data[i][0]) === targetYear && 
-            normalizeTerm(data[i][1]) === targetTerm && 
+        if (normalizeYear(data[i][0]) === targetYear &&
+            normalizeTerm(data[i][1]) === targetTerm &&
             String(data[i][2]).trim().toLowerCase() === targetSubject.toLowerCase()) {
           return createJsonResponse({ success: false, error: "هذه المادة موجودة مسبقاً في هذا الترم." });
         }
       }
-      
+
       sheet.appendRow([targetYear, targetTerm, targetSubject]);
+      if (actor) AuthService.logAudit(actor, 'add_subject', targetSubject, targetYear + ' / ' + targetTerm);
       return createJsonResponse({ success: true });
     } catch (error) {
       return createJsonResponse({ success: false, error: error.message });
     }
   },
 
-  deleteSubject: function(year, term, subject) {
+  deleteSubject: function(year, term, subject, force, actor) {
     try {
-      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName('Curriculum');
+      const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+      const sheet = ss.getSheetByName(CONFIG.CURRICULUM_SHEET);
       if (!sheet) throw new Error("ورقة Curriculum غير موجودة");
-      
+
       const targetYear = normalizeYear(year);
+      if (!this._checkActorYear(actor, targetYear)) {
+        return createJsonResponse({ success: false, code: 'FORBIDDEN', error: "ليست لديك صلاحية على هذه السنة." });
+      }
+
       const targetTerm = normalizeTerm(term);
       const targetSubject = String(subject || '').trim();
-      
+      const targetLower = targetSubject.toLowerCase();
+
+      // فحص الملفات المرتبطة لمنع فقدان الارتباطات أو بقاء ملفات يتيمة في GitHub
+      const fileSheet = ss.getSheetByName(CONFIG.ACADEMIC_SHEET);
+      let linkedFiles = 0;
+      if (fileSheet) {
+        const fData = fileSheet.getDataRange().getValues();
+        for (let i = 1; i < fData.length; i++) {
+          if (fData[i][0] &&
+              normalizeYear(fData[i][6]) === targetYear &&
+              normalizeTerm(fData[i][7]) === targetTerm &&
+              String(fData[i][8] || '').trim().toLowerCase() === targetLower) {
+            linkedFiles++;
+          }
+        }
+      }
+
+      if (linkedFiles > 0 && force !== true) {
+        return createJsonResponse({
+          success: false,
+          error: `توجد ${linkedFiles} ملفات مرتبطة بهذه المادة. احذف الملفات أولاً حتى تُحذف أيضاً من GitHub.`
+        });
+      }
+
       const data = sheet.getDataRange().getValues();
       for (let i = 1; i < data.length; i++) {
-        if (normalizeYear(data[i][0]) === targetYear && 
-            normalizeTerm(data[i][1]) === targetTerm && 
+        if (normalizeYear(data[i][0]) === targetYear &&
+            normalizeTerm(data[i][1]) === targetTerm &&
             String(data[i][2]).trim() === targetSubject) {
           sheet.deleteRow(i + 1);
+
+          // حذف الفئات المرتبطة بهذه المادة
+          const catSheet = ss.getSheetByName(CONFIG.CATEGORIES_SHEET);
+          if (catSheet) {
+            const cData = catSheet.getDataRange().getValues();
+            for (let j = cData.length - 1; j >= 1; j--) {
+              if (normalizeYear(cData[j][3]) === targetYear &&
+                  normalizeTerm(cData[j][4]) === targetTerm &&
+                  String(cData[j][5] || '').trim().toLowerCase() === targetLower) {
+                catSheet.deleteRow(j + 1);
+              }
+            }
+          }
+
+          if (actor) AuthService.logAudit(actor, 'delete_subject', targetSubject, targetYear + ' / ' + targetTerm);
           return createJsonResponse({ success: true });
         }
       }
@@ -105,13 +163,17 @@ var CurriculumService = {
     }
   },
 
-  renameSubject: function(year, term, oldSubject, newSubject) {
+  renameSubject: function(year, term, oldSubject, newSubject, actor) {
     try {
       const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-      const sheet = ss.getSheetByName('Curriculum');
+      const sheet = ss.getSheetByName(CONFIG.CURRICULUM_SHEET);
       if (!sheet) throw new Error("ورقة Curriculum غير موجودة");
-      
+
       const targetYear = normalizeYear(year);
+      if (!this._checkActorYear(actor, targetYear)) {
+        return createJsonResponse({ success: false, code: 'FORBIDDEN', error: "ليست لديك صلاحية على هذه السنة." });
+      }
+
       const targetTerm = normalizeTerm(term);
       const targetOld = String(oldSubject || '').trim();
       const targetNew = String(newSubject || '').trim();
@@ -138,8 +200,7 @@ var CurriculumService = {
 
       sheet.getRange(foundRow, 3).setValue(targetNew);
 
-      // تحديث اسم المادة في Categories و AcademicFiles حتى لا تضيع الملفات والفئات المرتبطة بها
-      const catSheet = ss.getSheetByName('Categories');
+      const catSheet = ss.getSheetByName(CONFIG.CATEGORIES_SHEET);
       if (catSheet) {
         const catData = catSheet.getDataRange().getValues();
         for (let i = 1; i < catData.length; i++) {
@@ -151,7 +212,7 @@ var CurriculumService = {
         }
       }
 
-      const fileSheet = ss.getSheetByName('AcademicFiles');
+      const fileSheet = ss.getSheetByName(CONFIG.ACADEMIC_SHEET);
       if (fileSheet) {
         const fileData = fileSheet.getDataRange().getValues();
         for (let i = 1; i < fileData.length; i++) {
@@ -163,6 +224,7 @@ var CurriculumService = {
         }
       }
 
+      if (actor) AuthService.logAudit(actor, 'rename_subject', targetOld + ' → ' + targetNew, targetYear + ' / ' + targetTerm);
       return createJsonResponse({ success: true });
     } catch (error) {
       return createJsonResponse({ success: false, error: error.message });
@@ -171,12 +233,12 @@ var CurriculumService = {
 
   getCategories: function(year, term, subject, type) {
     try {
-      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName('Categories');
+      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(CONFIG.CATEGORIES_SHEET);
       if (!sheet) return createJsonResponse({ success: true, data: [] });
-      
+
       const data = sheet.getDataRange().getValues();
       const result = [];
-      
+
       const tYear = year ? normalizeYear(year) : '';
       const tTerm = term ? normalizeTerm(term) : '';
       const tSubj = String(subject || '').trim().toLowerCase();
@@ -209,17 +271,22 @@ var CurriculumService = {
     }
   },
 
-  addCategory: function(id, nameAr, nameEn, year, term, subject, type) {
+  addCategory: function(id, nameAr, nameEn, year, term, subject, type, actor) {
     try {
-      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName('Categories');
+      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(CONFIG.CATEGORIES_SHEET);
       if (!sheet) throw new Error("ورقة Categories غير موجودة");
-      
+
       const nYear = normalizeYear(year);
+      if (!this._checkActorYear(actor, nYear)) {
+        return createJsonResponse({ success: false, code: 'FORBIDDEN', error: "ليست لديك صلاحية على هذه السنة." });
+      }
+
       const nTerm = normalizeTerm(term);
       const nSubj = String(subject || '').trim();
       const nType = normalizeType(type);
       const nAr = String(nameAr || '').trim();
       const nEn = String(nameEn || nAr).trim();
+      const nId = String(id || ('c_' + Date.now())).trim();
 
       if (!nAr) return createJsonResponse({ success: false, error: "اسم الفئة مطلوب." });
 
@@ -235,27 +302,34 @@ var CurriculumService = {
         }
       }
 
-      sheet.appendRow([id, nAr, nEn, nYear, nTerm, nSubj, nType]);
-      return createJsonResponse({ success: true });
+      sheet.appendRow([nId, nAr, nEn, nYear, nTerm, nSubj, nType]);
+      if (actor) AuthService.logAudit(actor, 'add_category', nAr, nYear + ' / ' + nSubj + ' / ' + nType);
+      return createJsonResponse({ success: true, data: { id: nId } });
     } catch (error) {
       return createJsonResponse({ success: false, error: error.message });
     }
   },
 
-  renameCategory: function(id, nameAr, nameEn) {
+  renameCategory: function(id, nameAr, nameEn, actor) {
     try {
-      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName('Categories');
+      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(CONFIG.CATEGORIES_SHEET);
       if (!sheet) throw new Error("ورقة Categories غير موجودة");
-      
+
       const textFinder = sheet.getRange("A:A").createTextFinder(String(id).trim()).matchEntireCell(true);
       const cell = textFinder.findNext();
-      
+
       if (cell) {
         const row = cell.getRow();
+        const rowYear = normalizeYear(sheet.getRange(row, 4).getValue());
+        if (!this._checkActorYear(actor, rowYear)) {
+          return createJsonResponse({ success: false, code: 'FORBIDDEN', error: "ليست لديك صلاحية لتعديل فئات هذه السنة." });
+        }
         const nAr = String(nameAr || '').trim();
         const nEn = String(nameEn || nAr).trim();
+        if (!nAr) return createJsonResponse({ success: false, error: "اسم الفئة مطلوب." });
         sheet.getRange(row, 2).setValue(nAr);
         sheet.getRange(row, 3).setValue(nEn);
+        if (actor) AuthService.logAudit(actor, 'rename_category', nAr, rowYear);
         return createJsonResponse({ success: true });
       }
       return createJsonResponse({ success: false, error: "الفئة غير موجودة" });
@@ -264,16 +338,43 @@ var CurriculumService = {
     }
   },
 
-  deleteCategory: function(id) {
+  deleteCategory: function(id, force, actor) {
     try {
-      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName('Categories');
+      const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+      const sheet = ss.getSheetByName(CONFIG.CATEGORIES_SHEET);
       if (!sheet) throw new Error("ورقة Categories غير موجودة");
-      
-      const textFinder = sheet.getRange("A:A").createTextFinder(String(id).trim()).matchEntireCell(true);
+
+      const targetId = String(id || '').trim();
+      const textFinder = sheet.getRange("A:A").createTextFinder(targetId).matchEntireCell(true);
       const cell = textFinder.findNext();
-      
+
       if (cell) {
-        sheet.deleteRow(cell.getRow());
+        const row = cell.getRow();
+        const rowYear = normalizeYear(sheet.getRange(row, 4).getValue());
+        if (!this._checkActorYear(actor, rowYear)) {
+          return createJsonResponse({ success: false, code: 'FORBIDDEN', error: "ليست لديك صلاحية لحذف فئات هذه السنة." });
+        }
+
+        const fileSheet = ss.getSheetByName(CONFIG.ACADEMIC_SHEET);
+        let linkedFiles = 0;
+        if (fileSheet) {
+          const fData = fileSheet.getDataRange().getValues();
+          for (let i = 1; i < fData.length; i++) {
+            if (fData[i][0] && String(fData[i][10] || '').trim() === targetId) {
+              linkedFiles++;
+            }
+          }
+        }
+        if (linkedFiles > 0 && force !== true) {
+          return createJsonResponse({
+            success: false,
+            error: `توجد ${linkedFiles} ملفات داخل هذه الفئة. احذف الملفات أولاً حتى تُحذف أيضاً من GitHub.`
+          });
+        }
+
+        const catName = String(sheet.getRange(row, 2).getValue() || targetId);
+        sheet.deleteRow(row);
+        if (actor) AuthService.logAudit(actor, 'delete_category', catName, rowYear);
         return createJsonResponse({ success: true });
       }
       return createJsonResponse({ success: false, error: "الفئة غير موجودة" });

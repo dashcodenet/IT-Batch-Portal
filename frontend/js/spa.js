@@ -1,14 +1,30 @@
 /**
- * Spa.js - التنقل بين الصفحات دون إعادة تحميل (النسخة الآمنة)
- * ⭐️ تحل مشكلة تكرار تحميل السكربتات (redeclaration of const) نهائياً
+ * Spa.js - التنقل الداخلي السريع بدون إعادة تحميل الصفحة
+ * يدعم انتظار تحميل السكربتات قبل إطلاق spaNavigate وتنظيف المؤقتات
  */
 const SpaRouter = {
+    isNavigating: false,
+
     init() {
         document.body.addEventListener('click', (e) => {
             const link = e.target.closest('a');
             if (!link) return;
             const href = link.getAttribute('href');
-            if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || link.getAttribute('target') === '_blank') return;
+            if (!href ||
+                href.startsWith('http') ||
+                href.startsWith('#') ||
+                href.startsWith('mailto:') ||
+                href.startsWith('tel:') ||
+                link.getAttribute('target') === '_blank' ||
+                link.hasAttribute('download')) {
+                return;
+            }
+
+            // لوحة الإدارة و admin-upload يتم فتحهما بتحميل مستقل لضمان عزل حالة الجلسة والستايل
+            const cleanTarget = href.split('?')[0].split('/').pop();
+            if (cleanTarget === 'admin.html' || cleanTarget === 'admin-upload.html') {
+                return;
+            }
 
             e.preventDefault();
             this.navigate(href);
@@ -20,16 +36,25 @@ const SpaRouter = {
     },
 
     async navigate(url, pushState = true) {
+        if (this.isNavigating) return;
+        this.isNavigating = true;
+
         try {
-            // تأثير تلاشي بسيط
-            document.body.style.opacity = '0.5';
-            document.body.style.transition = 'opacity 0.2s ease';
+            if (window.Layout && typeof Layout.closeMobileMenu === 'function') {
+                Layout.closeMobileMenu();
+            }
+            if (window.Ui && typeof Ui.cleanupNewsSlider === 'function') {
+                Ui.cleanupNewsSlider();
+            }
+
+            document.body.style.opacity = '0.6';
+            document.body.style.transition = 'opacity 0.16s ease';
 
             const response = await fetch(url);
             if (!response.ok) throw new Error('Network error');
             const htmlText = await response.text();
             const doc = new DOMParser().parseFromString(htmlText, 'text/html');
-            
+
             const newMain = doc.querySelector('main');
             if (!newMain) { window.location.href = url; return; }
 
@@ -37,73 +62,66 @@ const SpaRouter = {
             if (currentMain) {
                 currentMain.innerHTML = newMain.innerHTML;
                 currentMain.className = newMain.className;
+                currentMain.setAttribute('style', newMain.getAttribute('style') || '');
             }
 
             if (doc.title) document.title = doc.title;
             if (pushState) history.pushState({}, '', url);
             this.updateActiveLinks(url);
 
-            // تشغيل الأيقونات والترجمة
-            if (window.lucide) lucide.createIcons();
-            if (window.I18n) I18n.updateDOM();
-            
-            // ⭐️ تحميل السكربتات الخاصة بالصفحة الجديدة (بذكاء)
-            this.loadPageScripts(doc);
+            await this.loadPageScripts(doc);
 
-            // إطلاق حدث التنقل لبقية الملفات
+            if (window.I18n) I18n.updateDOM();
+            if (window.lucide) lucide.createIcons();
+
             window.dispatchEvent(new CustomEvent('spaNavigate', { detail: { url } }));
-            
             window.scrollTo({ top: 0, behavior: 'instant' });
-            
-            // إعادة إظهار الصفحة
             document.body.style.opacity = '1';
-            
         } catch (error) {
             console.error('SPA Navigation failed:', error);
-            window.location.href = url; // العودة للطريقة التقليدية عند الفشل
+            window.location.href = url;
             document.body.style.opacity = '1';
+        } finally {
+            this.isNavigating = false;
         }
     },
 
     updateActiveLinks(url) {
         const path = new URL(url, location.origin).pathname.split('/').pop() || 'index.html';
-        document.querySelectorAll('.nav-link, .mobile-nav-link').forEach(link => {
+        document.querySelectorAll('.nav-link, .mobile-nav-link, .bottom-nav-link').forEach(link => {
+            const href = link.getAttribute('href');
+            if (!href) return;
             link.classList.remove('active');
-            const linkPath = link.getAttribute('href').split('?')[0];
-            if (linkPath === path || (path === 'index.html' && linkPath === '/')) {
-                link.classList.add('active');
-            }
+            const linkPath = href.split('?')[0];
+            const isMatch = linkPath === path ||
+                (path === 'index.html' && linkPath === '/') ||
+                (path === 'files.html' && linkPath === 'materials.html') ||
+                (path === 'schedule.html' && linkPath === 'services.html' && link.classList.contains('nav-link'));
+            if (isMatch) link.classList.add('active');
         });
     },
 
-    // ⭐️ الدالة المُصلحة
-    loadPageScripts(doc) {
-        const scripts = doc.querySelectorAll('script');
-        scripts.forEach(script => {
-            if (script.src) {
-                const scriptSrc = script.getAttribute('src');
-                // استخراج اسم الملف فقط بدون الإصدار (مثلاً: js/api.js?v=112 تصبح js/api.js)
-                const baseSrc = scriptSrc.split('?')[0];
-                
-                // التحقق مما إذا كان هذا الملف موجوداً بالفعل في الصفحة
-                const isAlreadyLoaded = Array.from(document.querySelectorAll('script[src]')).some(s => {
-                    return s.getAttribute('src').split('?')[0] === baseSrc;
-                });
+    async loadPageScripts(doc) {
+        const scripts = Array.from(doc.querySelectorAll('script[src]'));
+        const existingBaseSrcs = new Set(
+            Array.from(document.querySelectorAll('script[src]')).map(s => s.getAttribute('src').split('?')[0])
+        );
 
-                // إذا لم يكن موجوداً، قم بتحميله
-                if (!isAlreadyLoaded) {
-                    const newScript = document.createElement('script');
-                    newScript.src = scriptSrc;
-                    newScript.async = false; // لضمان الترتيب
-                    document.body.appendChild(newScript);
-                }
-            } else {
-                // ⭐️ تشغيل السكربتات المكتوبة داخل HTML (Inline Scripts)
+        for (const script of scripts) {
+            const scriptSrc = script.getAttribute('src');
+            const baseSrc = scriptSrc.split('?')[0];
+            if (existingBaseSrcs.has(baseSrc)) continue;
+
+            existingBaseSrcs.add(baseSrc);
+            await new Promise((resolve) => {
                 const newScript = document.createElement('script');
-                newScript.textContent = script.textContent;
+                newScript.src = scriptSrc;
+                newScript.async = false;
+                newScript.onload = resolve;
+                newScript.onerror = resolve;
                 document.body.appendChild(newScript);
-            }
-        });
+            });
+        }
     }
 };
 

@@ -24,7 +24,7 @@ const Api = {
         const url = new URL(APP_CONFIG.API_URL);
         url.searchParams.append('action', action);
         if (forceRefresh) url.searchParams.append('t', Date.now());
-        
+
         Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
 
         try {
@@ -32,7 +32,7 @@ const Api = {
             if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
             const json = await response.json();
             const isSuccess = json.success === true || json.status === 'ok';
-            
+
             if (!isSuccess) {
                 let errMsg = 'Unknown API error';
                 if (typeof json.error === 'string') errMsg = json.error;
@@ -56,5 +56,7 @@ const Api = {
     async getNews(forceRefresh = false) { return this.fetchData('news', {}, forceRefresh); },
     async getAnnouncements(forceRefresh = false) { return this.fetchData('announcements', {}, forceRefresh); },
     async getNewsImages(forceRefresh = false) { return this.fetchData('getImages', {}, forceRefresh); },
-    async getRecentUpdates(since = 0, forceRefresh = true) { return this.fetchData('recentUpdates', { since: since }, forceRefresh); }
+    async getRecentUpdates(since = 0, forceRefresh = true) { return this.fetchData('recentUpdates', { since }, forceRefresh); },
+    async getSchedule(year, term, forceRefresh = false) { return this.fetchData('getSchedule', { year, term }, forceRefresh); },
+    async getSiteConfig(forceRefresh = false) { return this.fetchData('siteConfig', {}, forceRefresh); }
 };

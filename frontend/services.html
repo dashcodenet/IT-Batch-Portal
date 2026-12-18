@@ -1,43 +1,38 @@
 <!DOCTYPE html>
-<html lang="en" dir="rtl" class="light">
+<html lang="ar" dir="rtl" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>خدماتنا | IT Batch Portal</title>
-    
-    <!-- PWA -->
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#1E40AF">
-    
-    <!-- Fonts (Local) -->
-    <!-- ⭐️ استدعاء خط Cairo من جوجل -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Icons (Local) -->
-    <script src="js/lucide.min.js"></script>
-
-     <style>
+    <style>
         html { background-color: #0F172A !important; color-scheme: dark !important; }
         body { background-color: #0F172A !important; margin: 0; }
     </style>
-    <!-- CSS -->
-    <link rel="stylesheet" href="css/variables.css">
-    <link rel="stylesheet" href="css/reset.css">
-    <link rel="stylesheet" href="css/main.css">
-    <link rel="stylesheet" href="css/components.css">
-    <link rel="stylesheet" href="css/responsive.css">
-    <link rel="stylesheet" href="css/pages.css">
-    <link rel="stylesheet" href="css/toast.css">
+    <script>
+        (function() {
+            document.documentElement.classList.add('dark');
+            const savedLang = localStorage.getItem('itp_lang') || 'ar';
+            document.documentElement.lang = savedLang;
+            document.documentElement.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
+        })();
+    </script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1E40AF">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="js/lucide.min.js?v=200" defer></script>
+    <link rel="stylesheet" href="css/variables.css?v=200">
+    <link rel="stylesheet" href="css/reset.css?v=200">
+    <link rel="stylesheet" href="css/main.css?v=200">
+    <link rel="stylesheet" href="css/components.css?v=200">
+    <link rel="stylesheet" href="css/responsive.css?v=200">
+    <link rel="stylesheet" href="css/pages.css?v=200">
+    <link rel="stylesheet" href="css/toast.css?v=200">
 </head>
-<body class="lang-en">
+<body class="lang-ar">
 
-    <!-- الهيدر سيتم حقنه تلقائياً عبر layout.js -->
-
-    <!-- Main Content -->
     <main class="container">
-        
         <section class="services-header">
             <h1 data-i18n="services_page.title">خدماتنا</h1>
             <p data-i18n="services_page.subtitle" style="color: var(--color-text-muted); font-size: 1.1rem; max-width: 600px; margin: 0 auto;">
@@ -46,65 +41,46 @@
         </section>
 
         <section class="services-grid">
-            <!-- الخدمة الأولى -->
             <a href="materials.html" class="service-card">
                 <div class="service-icon"><i data-lucide="archive"></i></div>
                 <h3 data-i18n="services_page.archive_title">الأرشيف الشامل</h3>
                 <p data-i18n="services_page.archive_desc">تصفح وحمل المحاضرات، الملخصات، والامتحانات السابقة بسهولة تامة.</p>
             </a>
-
-            <!-- الخدمة الثانية -->
             <a href="schedule.html" class="service-card">
                 <div class="service-icon"><i data-lucide="calendar-days"></i></div>
                 <h3 data-i18n="services_page.schedule_title">الجدول التفاعلي</h3>
                 <p data-i18n="services_page.schedule_desc">تابع جدولك الدراسي الأسبوعي بشكل منظم، واضح، ومريح للعين.</p>
             </a>
-
-            <!-- الخدمة الثالثة -->
             <a href="news.html" class="service-card">
                 <div class="service-icon"><i data-lucide="newspaper"></i></div>
                 <h3 data-i18n="services_page.news_title">الأخبار والتعميمات</h3>
                 <p data-i18n="services_page.news_desc">كن دائماً على اطلاع بآخر المستجدات والإعلانات الأكاديمية أولاً بأول.</p>
             </a>
-
-            <!-- الخدمة الرابعة -->
             <a href="announcements.html" class="service-card">
                 <div class="service-icon"><i data-lucide="bell"></i></div>
                 <h3 data-i18n="services_page.announcements_title">لوحة الإعلانات</h3>
                 <p data-i18n="services_page.announcements_desc">إعلانات هامة ومثبتة من إدارة الدفعة في مكان واحد لضمان عدم تفويتك لأي شيء.</p>
             </a>
         </section>
-
     </main>
 
-    <!-- الفوتر والقائمة الجانبية سيتم حقنهم تلقائياً عبر layout.js -->
-
-    <!-- JS Scripts -->
-    <script src="js/config.js"></script>
-    <script src="js/cache.js"></script>
-    <script src="js/error-handler.js"></script>
-    <script src="js/toast.js"></script>
-    <script src="js/api.js"></script>
-    <script src="js/i18n.js"></script>
-    <script src="js/lang-switcher.js"></script>
-    <script src="js/theme-toggle.js"></script>
-    <script src="js/lang-switcher.js?v=116" defer></script>
-    
-    <!-- استدعاء ملف التصميم الموحد (يحقن الهيدر والفوتر) -->
-    <script src="js/layout.js"></script>
-    
-    <!-- UI Script (ضروري لعمل القائمة الجانبية) -->
-    <script src="js/ui.js"></script>
-    
-    <script src="js/pwa.js"></script>
-    
-    <!-- سكربت التهيئة الخاص بهذه الصفحة (لأنه لا يوجد ملف services.js) -->
+    <script src="js/config.js?v=200" defer></script>
+    <script src="js/cache.js?v=200" defer></script>
+    <script src="js/error-handler.js?v=200" defer></script>
+    <script src="js/toast.js?v=200" defer></script>
+    <script src="js/api.js?v=200" defer></script>
+    <script src="js/i18n.js?v=200" defer></script>
+    <script src="js/lang-switcher.js?v=200" defer></script>
+    <script src="js/layout.js?v=200" defer></script>
+    <script src="js/preview.js?v=200" defer></script>
+    <script src="js/ui.js?v=200" defer></script>
+    <script src="js/pwa.js?v=200" defer></script>
+    <script src="js/spa.js?v=200" defer></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {
-            ErrorHandler.init();
-            await I18n.init();
-            ThemeManager.init();
-            LangSwitcher.init();
+            if (window.ErrorHandler) ErrorHandler.init();
+            if (window.I18n && !I18n.isLoaded) await I18n.init();
+            if (window.LangSwitcher) LangSwitcher.init();
             if (window.lucide) lucide.createIcons();
         });
     </script>

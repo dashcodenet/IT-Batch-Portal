@@ -1,44 +1,38 @@
 <!DOCTYPE html>
-<html lang="en" dir="rtl" class="dark">
+<html lang="ar" dir="rtl" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>عن الموقع | IT Batch Portal</title>
-    
-    <!-- PWA -->
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#1E40AF">
-    
-    <!-- Fonts (Local) -->
-    <!-- ⭐️ استدعاء خط Cairo من جوجل -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Icons (Local) -->
-    <script src="js/lucide.min.js"></script>
     <style>
         html { background-color: #0F172A !important; color-scheme: dark !important; }
         body { background-color: #0F172A !important; margin: 0; }
     </style>
-    <!-- CSS -->
-    <link rel="stylesheet" href="css/variables.css">
-    <link rel="stylesheet" href="css/reset.css">
-    <link rel="stylesheet" href="css/main.css">
-    <link rel="stylesheet" href="css/components.css">
-    <link rel="stylesheet" href="css/responsive.css">
-    <link rel="stylesheet" href="css/pages.css">
-    <link rel="stylesheet" href="css/toast.css">
+    <script>
+        (function() {
+            document.documentElement.classList.add('dark');
+            const savedLang = localStorage.getItem('itp_lang') || 'ar';
+            document.documentElement.lang = savedLang;
+            document.documentElement.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
+        })();
+    </script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1E40AF">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="js/lucide.min.js?v=200" defer></script>
+    <link rel="stylesheet" href="css/variables.css?v=200">
+    <link rel="stylesheet" href="css/reset.css?v=200">
+    <link rel="stylesheet" href="css/main.css?v=200">
+    <link rel="stylesheet" href="css/components.css?v=200">
+    <link rel="stylesheet" href="css/responsive.css?v=200">
+    <link rel="stylesheet" href="css/pages.css?v=200">
+    <link rel="stylesheet" href="css/toast.css?v=200">
 </head>
-    
-<body class="lang-en">
+<body class="lang-ar">
 
-    <!-- الهيدر سيتم حقنه تلقائياً عبر layout.js -->
-
-    <!-- Main Content -->
     <main class="container">
-        
-        <!-- About Header -->
         <section class="about-header">
             <h1 data-i18n="about.title">قصة نجاح Dash Code</h1>
             <p data-i18n="about.subtitle" style="color: var(--color-text-muted); font-size: 1.1rem; max-width: 600px; margin: 0 auto;">
@@ -46,7 +40,6 @@
             </p>
         </section>
 
-        <!-- Story Section -->
         <section class="story-grid">
             <div class="story-card">
                 <h3><i data-lucide="help-circle" style="color: var(--color-primary);"></i> <span data-i18n="about.why_title">لماذا بنينا الموقع؟</span></h3>
@@ -54,22 +47,19 @@
                     عانينا جميعاً كطلاب من "الفوضى الرقمية" في مجموعات الواتساب والتليجرام، حيث تضيع المحاضرات والملفات تحت آلاف الرسائل. أردنا خلق مكان واحد منظم، سريع، وأنيق يجمع كل ما يحتاجه الطالب الأكاديمي.
                 </p>
             </div>
-
             <div class="story-card">
                 <h3><i data-lucide="code" style="color: var(--color-secondary);"></i> <span data-i18n="about.how_title">كيف طورناه؟</span></h3>
                 <p data-i18n="about.how_desc">
-                    استخدم فريق Dash Code أحدث التقنيات السحابية (Serverless). اعتمدنا على Google Drive كمخزن للملفات، وApps Script كمحرك خلفي، وNetlify لاستضافة الواجهة. هذا جعل الموقع يعمل بتكلفة صفرية وبسرعة فائقة!
+                    استخدم فريق Dash Code أحدث التقنيات السحابية (Serverless) عبر GitHub Releases وApps Script وVercel ليعمل الموقع بتكلفة صفرية وبسرعة عالية.
                 </p>
             </div>
         </section>
 
-        <!-- Team Section -->
         <section class="team-section">
             <h2 class="section-title" style="justify-content: center; margin-bottom: 0;" data-i18n="about.team_title">فريق العمل</h2>
             <p style="color: var(--color-text-muted);" data-i18n="about.team_subtitle">العقول التي سهرت ليلاً لتخرج هذه المنصة للنور</p>
-            
+
             <div class="team-grid">
-                <!-- عضو الفريق الأول -->
                 <div class="team-card">
                     <div class="team-avatar">Murad</div>
                     <h3 class="team-name">مراد مقدام</h3>
@@ -79,8 +69,6 @@
                         <a href="#" title="LinkedIn"><i data-lucide="linkedin"></i></a>
                     </div>
                 </div>
-
-                <!-- عضو الفريق الثاني -->
                 <div class="team-card">
                     <div class="team-avatar" style="background: linear-gradient(135deg, var(--color-accent), var(--color-secondary));">H</div>
                     <h3 class="team-name">خالد البركاني</h3>
@@ -90,11 +78,9 @@
                         <a href="#" title="LinkedIn"><i data-lucide="linkedin"></i></a>
                     </div>
                 </div>
-
-                <!-- عضو الفريق الثالث -->
                 <div class="team-card">
                     <div class="team-avatar" style="background: linear-gradient(135deg, var(--color-danger), var(--color-gold));">Musa</div>
-                    <h3 class="team-name">موسئ الصوفي</h3>
+                    <h3 class="team-name">موسى الصوفي</h3>
                     <p class="team-role" data-i18n="about.role_design">مصمم تجربة المستخدم UI/UX</p>
                     <div class="team-socials">
                         <a href="#" title="GitHub"><i data-lucide="github"></i></a>
@@ -103,36 +89,25 @@
                 </div>
             </div>
         </section>
-
     </main>
 
-    <!-- الفوتر والقائمة الجانبية سيتم حقنهم تلقائياً عبر layout.js -->
-
-    <!-- JS Scripts -->
-    <script src="js/config.js"></script>
-    <script src="js/cache.js"></script>
-    <script src="js/error-handler.js"></script>
-    <script src="js/toast.js"></script>
-    <script src="js/api.js"></script>
-    <script src="js/i18n.js"></script>
-    <script src="js/lang-switcher.js"></script>
-    <script src="js/theme-toggle.js"></script>
-    <script src="js/lang-switcher.js?v=116" defer></script>
-    <!-- استدعاء ملف التصميم الموحد (يحقن الهيدر والفوتر) -->
-    <script src="js/layout.js"></script>
-    
-    <!-- UI Script (ضروري لعمل القائمة الجانبية) -->
-    <script src="js/ui.js"></script>
-    
-    <script src="js/pwa.js"></script>
-    
-    <!-- سكربت التهيئة الخاص بهذه الصفحة -->
+    <script src="js/config.js?v=200" defer></script>
+    <script src="js/cache.js?v=200" defer></script>
+    <script src="js/error-handler.js?v=200" defer></script>
+    <script src="js/toast.js?v=200" defer></script>
+    <script src="js/api.js?v=200" defer></script>
+    <script src="js/i18n.js?v=200" defer></script>
+    <script src="js/lang-switcher.js?v=200" defer></script>
+    <script src="js/layout.js?v=200" defer></script>
+    <script src="js/preview.js?v=200" defer></script>
+    <script src="js/ui.js?v=200" defer></script>
+    <script src="js/pwa.js?v=200" defer></script>
+    <script src="js/spa.js?v=200" defer></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {
-            ErrorHandler.init();
-            await I18n.init();
-            ThemeManager.init();
-            LangSwitcher.init();
+            if (window.ErrorHandler) ErrorHandler.init();
+            if (window.I18n && !I18n.isLoaded) await I18n.init();
+            if (window.LangSwitcher) LangSwitcher.init();
             if (window.lucide) lucide.createIcons();
         });
     </script>

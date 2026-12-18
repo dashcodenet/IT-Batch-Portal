@@ -44,7 +44,8 @@ const Ui = {
         const drawer = document.getElementById('mobile-menu-drawer');
         const overlay = document.getElementById('mobile-menu-overlay');
 
-        if (!menuBtn || !drawer || !overlay) return;
+        if (!menuBtn || !drawer || !overlay || menuBtn.dataset.bound === 'true') return;
+        menuBtn.dataset.bound = 'true';
 
         menuBtn.addEventListener('click', () => {
             drawer.classList.add('active');
@@ -86,7 +87,8 @@ const Ui = {
         `;
 
         card.addEventListener('click', () => {
-            window.location.href = `materials.html`;
+            if (window.SpaRouter) SpaRouter.navigate('materials.html');
+            else window.location.href = 'materials.html';
         });
 
         fragment.appendChild(card);

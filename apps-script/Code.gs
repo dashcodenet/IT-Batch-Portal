@@ -4,55 +4,136 @@ function doPost(e) {
     const payload = JSON.parse(e.postData.contents);
     const action = payload.action;
 
-    if (action === 'bot_state') return handleBotState(payload);
+    // ===== 1. المصادقة وإدارة الحسابات (لا تحتاج توكن مسبق: setup / login) =====
+    if (action === 'setup_super_admin') return AuthService.setupSuperAdmin(payload);
+    if (action === 'login') return AuthService.login(payload);
+    if (action === 'logout') return AuthService.logout(payload.token);
+    if (action === 'verify_session') return AuthService.verifySessionResponse(payload);
+    if (action === 'change_password') return AuthService.changeOwnPassword(payload);
 
-    if (action === 'update_category') return NewsService.updateCategory(payload.rowNumber, payload.category);
-    if (action === 'get_news_files') return NewsService.getNewsFiles();
-    
-    if (payload.fileId && !action) return ArchiveService.saveNewFile(payload);
-    if (action === 'save_academic_file') return ArchiveService.saveAcademicFile(payload);
-    if (action === 'delete_file') return ArchiveService.deleteFile(payload.rowNumber, payload.fileId);
-    if (action === 'delete_academic_file') return ArchiveService.deleteAcademicFile(payload.rowNumber, payload.fileId);
-    if (action === 'rename_academic_file') return ArchiveService.renameAcademicFile(payload.rowNumber, payload.newName);
-    if (action === 'get_admin_data') return ArchiveService.getAdminData(payload.level, payload.year, payload.term, payload.subject, payload.type, payload.category);
-    
-    if (action === 'get_curriculum_data') return CurriculumService.getCurriculumData(payload.level, payload.year, payload.term);
-    if (action === 'add_subject') return CurriculumService.addSubject(payload.year, payload.term, payload.subject);
-    if (action === 'delete_subject') return CurriculumService.deleteSubject(payload.year, payload.term, payload.subject);
-    if (action === 'rename_subject') return CurriculumService.renameSubject(payload.year, payload.term, payload.oldSubject, payload.newSubject);
-    
-    if (action === 'get_categories') return CurriculumService.getCategories(payload.year, payload.term, payload.subject, payload.type);
-    if (action === 'add_category') return CurriculumService.addCategory(payload.id, payload.nameAr, payload.nameEn, payload.year, payload.term, payload.subject, payload.type);
-    if (action === 'rename_category') return CurriculumService.renameCategory(payload.id, payload.nameAr, payload.nameEn);
-    if (action === 'delete_category') return CurriculumService.deleteCategory(payload.id);
+    // ===== 2. إجراءات الحساب الرئيسي فقط (Super Admin) =====
+    if (action === 'list_admins') return AuthService.listAdmins(payload.token);
+    if (action === 'create_admin') return AuthService.createAdmin(payload.token, payload);
+    if (action === 'update_admin') return AuthService.updateAdmin(payload.token, payload);
+    if (action === 'delete_admin') return AuthService.deleteAdmin(payload.token, payload.id);
+    if (action === 'get_audit_log') return AuthService.getAuditLog(payload.token, payload.limit);
+    if (action === 'update_site_settings') return AuthService.updateSiteSettings(payload.token, payload.settings);
+
+    // ===== 3. إجراءات لوحة الأدمن المحمية بالجلسة والصلاحيات =====
+    if (action === 'get_admin_overview') {
+      const auth = AuthService.authenticate(payload.token);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ArchiveService.getAdminOverview(auth.admin);
+    }
+
+    if (action === 'save_academic_file') {
+      const auth = AuthService.authenticate(payload.token, 'upload', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ArchiveService.saveAcademicFile(payload, auth.admin);
+    }
+    if (action === 'delete_academic_file') {
+      const auth = AuthService.authenticate(payload.token, 'delete');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ArchiveService.deleteAcademicFile(payload.rowNumber, payload.fileId, auth.admin);
+    }
+    if (action === 'rename_academic_file') {
+      const auth = AuthService.authenticate(payload.token, 'edit');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ArchiveService.renameAcademicFile(payload.rowNumber, payload.newName, payload.fileId, auth.admin);
+    }
+    if (action === 'move_academic_file') {
+      const auth = AuthService.authenticate(payload.token, 'edit', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ArchiveService.moveAcademicFile(payload, auth.admin);
+    }
+    if (action === 'get_admin_data') {
+      const auth = AuthService.authenticate(payload.token, null, payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ArchiveService.getAdminData(payload.level, payload.year, payload.term, payload.subject, payload.type, payload.category, auth.admin);
+    }
+
+    if (action === 'get_curriculum_data') {
+      const auth = AuthService.authenticate(payload.token);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return CurriculumService.getCurriculumData(payload.level, payload.year, payload.term, auth.admin);
+    }
+    if (action === 'add_subject') {
+      const auth = AuthService.authenticate(payload.token, 'subjects', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return CurriculumService.addSubject(payload.year, payload.term, payload.subject, auth.admin);
+    }
+    if (action === 'delete_subject') {
+      const auth = AuthService.authenticate(payload.token, 'subjects', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return CurriculumService.deleteSubject(payload.year, payload.term, payload.subject, payload.force, auth.admin);
+    }
+    if (action === 'rename_subject') {
+      const auth = AuthService.authenticate(payload.token, 'subjects', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return CurriculumService.renameSubject(payload.year, payload.term, payload.oldSubject, payload.newSubject, auth.admin);
+    }
+
+    if (action === 'get_categories') {
+      const auth = AuthService.authenticate(payload.token, null, payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return CurriculumService.getCategories(payload.year, payload.term, payload.subject, payload.type);
+    }
+    if (action === 'add_category') {
+      const auth = AuthService.authenticate(payload.token, 'subjects', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return CurriculumService.addCategory(payload.id, payload.nameAr, payload.nameEn, payload.year, payload.term, payload.subject, payload.type, auth.admin);
+    }
+    if (action === 'rename_category') {
+      const auth = AuthService.authenticate(payload.token, 'subjects');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return CurriculumService.renameCategory(payload.id, payload.nameAr, payload.nameEn, auth.admin);
+    }
+    if (action === 'delete_category') {
+      const auth = AuthService.authenticate(payload.token, 'subjects');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return CurriculumService.deleteCategory(payload.id, payload.force, auth.admin);
+    }
+
+    if (action === 'get_news_files') {
+      const auth = AuthService.authenticate(payload.token, 'news');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return NewsService.getNewsFiles();
+    }
+    if (action === 'save_web_news') {
+      const auth = AuthService.authenticate(payload.token, 'news');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return NewsService.saveWebNews(payload, auth.admin);
+    }
+    if (action === 'update_web_news') {
+      const auth = AuthService.authenticate(payload.token, 'news');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return NewsService.updateWebNews(payload, auth.admin);
+    }
+    if (action === 'delete_news_file' || action === 'delete_file') {
+      const auth = AuthService.authenticate(payload.token, 'news');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return NewsService.deleteNewsFile(payload.rowNumber, payload.fileId, auth.admin);
+    }
+
+    if (action === 'get_admin_schedule') {
+      const auth = AuthService.authenticate(payload.token, 'schedule', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ScheduleService.getAdminSchedule(payload.year, payload.term, auth.admin);
+    }
+    if (action === 'save_schedule_slot') {
+      const auth = AuthService.authenticate(payload.token, 'schedule', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ScheduleService.saveScheduleSlot(payload, auth.admin);
+    }
+    if (action === 'delete_schedule_slot') {
+      const auth = AuthService.authenticate(payload.token, 'schedule');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ScheduleService.deleteScheduleSlot(payload.id, auth.admin);
+    }
 
     return createJsonResponse({ success: false, error: "إجراء غير معروف" });
   } catch (error) {
     return createJsonResponse({ success: false, error: error.message });
-  }
-}
-
-function handleBotState(payload) {
-  try {
-    const cache = CacheService.getScriptCache();
-    const key = String(payload.key || '').trim();
-    if (!key) return createJsonResponse({ success: false, error: 'Missing state key' });
-
-    if (payload.op === 'get') {
-      const raw = cache.get(key);
-      return createJsonResponse({ success: true, data: raw ? JSON.parse(raw) : null });
-    }
-    if (payload.op === 'set') {
-      cache.put(key, JSON.stringify(payload.value || null), 1800);
-      return createJsonResponse({ success: true });
-    }
-    if (payload.op === 'del') {
-      cache.remove(key);
-      return createJsonResponse({ success: true });
-    }
-    return createJsonResponse({ success: false, error: 'Invalid state op' });
-  } catch (err) {
-    return createJsonResponse({ success: false, error: err.message });
   }
 }
 
@@ -67,6 +148,9 @@ function doGet(e) {
     if (action === 'listSubjects') return getWebSubjects(e.parameter.year, e.parameter.term);
     if (action === 'listFiles') return getWebFiles(e.parameter.year, e.parameter.term, e.parameter.subject);
     if (action === 'recentUpdates') return getRecentUpdates(e);
+    if (action === 'getSchedule') return ScheduleService.getWebSchedule(e.parameter.year, e.parameter.term);
+    if (action === 'siteConfig') return AuthService.getSiteSettings();
+    if (action === 'setupStatus') return AuthService.getSetupStatus();
     return createJsonResponse({ success: false, error: "إجراء غير معروف" });
   } catch (error) {
     return createJsonResponse({ success: false, error: error.message });
@@ -77,8 +161,8 @@ function createJsonResponse(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-const VERCEL_URL = 'https://it-batch-portal-frontend-flax.vercel.app/api/download'; 
-const CF_WORKER_URL = 'https://it-batch-backend.itcore010.workers.dev/'; 
+const VERCEL_URL = 'https://it-batch-portal-frontend-flax.vercel.app/api/download';
+const CF_WORKER_URL = 'https://it-batch-backend.itcore010.workers.dev/';
 const WORKER_URL = VERCEL_URL;
 
 function ensureExtension(fileName, formatHint) {
@@ -155,19 +239,19 @@ function normalizeType(val) {
 
 function getWebSubjects(year, term) {
   const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  const curSheet = ss.getSheetByName('Curriculum');
+  const curSheet = ss.getSheetByName(CONFIG.CURRICULUM_SHEET);
   const curData = curSheet ? curSheet.getDataRange().getValues() : [];
   const targetYear = normalizeYear(year);
   const targetTerm = normalizeTerm(term);
-  
+
   const subjects = new Set();
   for (let i = 1; i < curData.length; i++) {
     if (normalizeYear(curData[i][0]) === targetYear && normalizeTerm(curData[i][1]) === targetTerm && curData[i][2]) {
       subjects.add(String(curData[i][2]).trim());
     }
   }
-  
-  const fileSheet = ss.getSheetByName('AcademicFiles');
+
+  const fileSheet = ss.getSheetByName(CONFIG.ACADEMIC_SHEET);
   const fileData = fileSheet ? fileSheet.getDataRange().getValues() : [];
   const counts = {};
   for (let i = 1; i < fileData.length; i++) {
@@ -176,15 +260,15 @@ function getWebSubjects(year, term) {
     const fTerm = normalizeTerm(fileData[i][7]);
     const fSubj = String(fileData[i][8] || '').trim();
     const fType = normalizeType(fileData[i][9]);
-    
+
     if (fYear === targetYear && fTerm === targetTerm && fSubj) {
       if (!counts[fSubj]) counts[fSubj] = { theory: 0, practical: 0 };
       if (fType === 'theory') counts[fSubj].theory++;
       if (fType === 'practical') counts[fSubj].practical++;
     }
   }
-  
-  const result = Array.from(subjects).map(s => {
+
+  const result = Array.from(subjects).map(function(s) {
     const c = counts[s] || { theory: 0, practical: 0 };
     return { id: s, nameAr: s, nameEn: s, color: '#1E40AF', icon: 'book', counts: { 'theory': c.theory, 'practical': c.practical } };
   });
@@ -193,11 +277,11 @@ function getWebSubjects(year, term) {
 
 function getWebFiles(year, term, subject) {
   const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  const fileSheet = ss.getSheetByName('AcademicFiles');
-  const catSheet = ss.getSheetByName('Categories');
+  const fileSheet = ss.getSheetByName(CONFIG.ACADEMIC_SHEET);
+  const catSheet = ss.getSheetByName(CONFIG.CATEGORIES_SHEET);
   const fileData = fileSheet ? fileSheet.getDataRange().getValues() : [];
   const catData = catSheet ? catSheet.getDataRange().getValues() : [];
-  
+
   const targetYear = normalizeYear(year);
   const targetTerm = normalizeTerm(term);
   const targetSubject = String(subject || '').trim();
@@ -213,7 +297,7 @@ function getWebFiles(year, term, subject) {
       };
     }
   }
-  
+
   const typesMap = {
     'theory': { id: 'theory', nameAr: 'النظري', nameEn: 'Theory', categories: {} },
     'practical': { id: 'practical', nameAr: 'العملي', nameEn: 'Practical', categories: {} }
@@ -227,15 +311,15 @@ function getWebFiles(year, term, subject) {
         String(row[8] || '').trim().toLowerCase() === targetSubjectLower) {
       const typeId = normalizeType(row[9]);
       const catId = String(row[10] || '').trim() || 'general';
-       
+
       if (typesMap[typeId]) {
         if (!typesMap[typeId].categories[catId]) {
           const catInfo = catMap[catId] || { id: catId, nameAr: catId, nameEn: catId };
-          typesMap[typeId].categories[catId] = { ...catInfo, files: [] };
+          typesMap[typeId].categories[catId] = { id: catInfo.id, nameAr: catInfo.nameAr, nameEn: catInfo.nameEn, files: [] };
         }
-           
+
         const originalName = String(row[1] || 'ملف');
-        const formatHint = row[4]; 
+        const formatHint = row[4];
         const fileNameWithExt = ensureExtension(originalName, formatHint);
         const storageType = String(row[11] || 'telegram').trim().toLowerCase();
         const githubAssetId = row[12] || '';
@@ -265,7 +349,7 @@ function getWebFiles(year, term, subject) {
       }
     }
   }
-  
+
   const finalTypes = [];
   for (const key in typesMap) {
     if (Object.keys(typesMap[key].categories).length > 0) {
@@ -273,7 +357,7 @@ function getWebFiles(year, term, subject) {
       finalTypes.push(typesMap[key]);
     }
   }
-  
+
   return createJsonResponse({ success: true, data: { subject: { nameAr: targetSubject, nameEn: targetSubject }, types: finalTypes } });
 }
 
@@ -282,47 +366,56 @@ function getWebNews(categoryFilter) {
   if (!sheet) return createJsonResponse({ success: true, data: [] });
 
   const data = sheet.getDataRange().getValues();
-  const result = [];
+  const pinnedItems = [];
+  const normalItems = [];
 
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
     if (row[0] && String(row[5] || '').trim() === categoryFilter) {
       const originalName = String(row[1] || '');
       const fileType = String(row[2] || 'document').trim().toLowerCase();
-      const formatHint = fileType === 'photo' ? 'jpg' : 'bin';
-      const fileNameWithExt = ensureExtension(originalName, formatHint);
-      const previewUrl = `${WORKER_URL}?file_id=${encodeURIComponent(row[0])}&name=${encodeURIComponent(fileNameWithExt)}&mode=preview&bot=news`;
-      const downloadUrl = `${WORKER_URL}?file_id=${encodeURIComponent(row[0])}&name=${encodeURIComponent(fileNameWithExt)}&mode=download&bot=news`;
-      const displayTitle = stripExtension(originalName) || (categoryFilter === 'announcement' ? 'خبر جديد' : 'إعلان جديد');
-      const displayTitleEn = stripExtension(originalName) || (categoryFilter === 'announcement' ? 'Latest News' : 'Announcement');
+      const urls = NewsService._buildUrls(row);
+      const isPinned = String(row[10] || '').toLowerCase() === 'true';
 
-      result.push({
+      const fallbackAr = categoryFilter === 'announcement' ? 'خبر جديد' : 'إعلان جديد';
+      const fallbackEn = categoryFilter === 'announcement' ? 'Latest News' : 'Announcement';
+      const titleAr = String(row[6] || '').trim() || stripExtension(originalName) || fallbackAr;
+      const titleEn = String(row[7] || '').trim() || stripExtension(originalName) || fallbackEn;
+      const bodyAr = String(row[8] || '').trim();
+      const bodyEn = String(row[9] || '').trim() || bodyAr;
+
+      const item = {
         id: String(row[0]),
-        name: fileNameWithExt,
+        name: fileType === 'text' ? titleAr : ensureExtension(originalName, fileType === 'photo' ? 'jpg' : 'bin'),
         originalName: originalName,
-        titleAr: displayTitle,
-        titleEn: displayTitleEn,
-        bodyAr: '',
-        bodyEn: '',
-        pinned: false,
+        titleAr: titleAr,
+        titleEn: titleEn,
+        bodyAr: bodyAr,
+        bodyEn: bodyEn,
+        pinned: isPinned,
         fileType: fileType,
-        imageUrl: fileType === 'photo' ? previewUrl : '',
-        previewUrl: previewUrl,
-        downloadUrl: downloadUrl,
+        imageUrl: urls.imageUrl,
+        previewUrl: urls.previewUrl,
+        downloadUrl: urls.downloadUrl,
         date: formatDisplayDate(row[4]),
         category: String(row[5]).trim()
-      });
+      };
+
+      if (isPinned) pinnedItems.push(item);
+      else normalItems.push(item);
     }
   }
-  result.reverse();
-  return createJsonResponse({ success: true, data: result });
+
+  pinnedItems.reverse();
+  normalItems.reverse();
+  return createJsonResponse({ success: true, data: pinnedItems.concat(normalItems) });
 }
 
 function getRecentUpdates(e) {
   const since = parseInt(e.parameter.since || '0', 10);
   const items = [];
   const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  
+
   try {
     const newsSheet = ss.getSheetByName(CONFIG.SHEET_NAME);
     const newsData = newsSheet ? newsSheet.getDataRange().getValues() : [];
@@ -333,10 +426,11 @@ function getRecentUpdates(e) {
       if (category !== 'circular' && category !== 'announcement') continue;
       const time = parseItemDate(row[4]);
       if (since > 0 && (time === 0 || time < since)) continue;
+      const title = String(row[6] || '').trim() || stripExtension(row[1]) || (category === 'circular' ? 'إعلان جديد' : 'خبر جديد');
       items.push({
         id: String(row[0]),
         type: category === 'circular' ? 'announcement' : 'news',
-        title: stripExtension(row[1]) || (category === 'circular' ? 'إعلان جديد' : 'خبر جديد'),
+        title: title,
         date: formatDisplayDate(row[4]),
         time: time,
         path: category === 'circular' ? 'announcements.html' : 'news.html',
@@ -345,17 +439,17 @@ function getRecentUpdates(e) {
       });
     }
   } catch (err) { console.warn('News error:', err); }
-  
+
   try {
-    const fileSheet = ss.getSheetByName('AcademicFiles');
+    const fileSheet = ss.getSheetByName(CONFIG.ACADEMIC_SHEET);
     const fileData = fileSheet ? fileSheet.getDataRange().getValues() : [];
-    const catSheet = ss.getSheetByName('Categories');
+    const catSheet = ss.getSheetByName(CONFIG.CATEGORIES_SHEET);
     const catData = catSheet ? catSheet.getDataRange().getValues() : [];
     const catMap = {};
     for (let i = 1; i < catData.length; i++) {
       if (catData[i][0]) catMap[String(catData[i][0]).trim()] = { nameAr: String(catData[i][1] || catData[i][0]).trim(), nameEn: String(catData[i][2] || catData[i][1] || catData[i][0]).trim() };
     }
-    
+
     for (let i = 1; i < fileData.length; i++) {
       const row = fileData[i];
       if (!row[0]) continue;
@@ -365,10 +459,10 @@ function getRecentUpdates(e) {
       if (!year || !term || !subject) continue;
       const time = parseItemDate(row[5]);
       if (since > 0 && (time === 0 || time < since)) continue;
-      
+
       const cat = catMap[String(row[10] || '').trim()] || { nameAr: 'فئة عامة', nameEn: 'General' };
       const type = normalizeType(row[9]);
-      
+
       items.push({
         id: String(row[0]),
         type: 'file',
@@ -381,8 +475,8 @@ function getRecentUpdates(e) {
       });
     }
   } catch (err) { console.warn('Files error:', err); }
-  
-  if (since === 0) items.reverse(); else items.sort((a, b) => (b.time || 0) - (a.time || 0));
+
+  if (since === 0) items.reverse(); else items.sort(function(a, b) { return (b.time || 0) - (a.time || 0); });
   return createJsonResponse({ success: true, data: items.slice(0, 10) });
 }
 

@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>لوحة التحكم الإدارية | IT Batch Portal</title>
+    <meta name="theme-color" content="#0F172A">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        html { background-color: #0F172A !important; color-scheme: dark !important; }
+        body { background-color: #0F172A !important; margin: 0; font-family: 'Cairo', system-ui, sans-serif; }
+    </style>
+    <script src="js/lucide.min.js" defer></script>
+    <link rel="stylesheet" href="css/variables.css?v=200">
+    <link rel="stylesheet" href="css/reset.css?v=200">
+    <link rel="stylesheet" href="css/main.css?v=200">
+    <link rel="stylesheet" href="css/components.css?v=200">
+    <link rel="stylesheet" href="css/responsive.css?v=200">
+    <link rel="stylesheet" href="css/toast.css?v=200">
+    <link rel="stylesheet" href="css/admin.css?v=200">
+</head>
+<body class="lang-ar admin-body">
+
+    <!-- ═══════════ 1. شاشة التحميل المبدئي ═══════════ -->
+    <div id="admin-boot-loader" class="admin-auth-shell">
+        <div class="card card-glass admin-auth-card" style="text-align:center;">
+            <div class="admin-auth-icon"><i data-lucide="shield-check"></i></div>
+            <h2>جاري التحقق من الجلسة...</h2>
+            <p class="text-muted" style="margin-top:8px;">يرجى الانتظار لحظة</p>
+        </div>
+    </div>
+
+    <!-- ═══════════ 2. شاشة تأسيس الحساب الرئيسي (تظهر فقط عند خلو جدول Admins) ═══════════ -->
+    <section id="admin-setup-screen" class="admin-auth-shell" style="display:none;">
+        <form id="setup-form" class="card card-glass admin-auth-card">
+            <div class="admin-auth-icon is-gold"><i data-lucide="crown"></i></div>
+            <h1>تأسيس الحساب الرئيسي الأول</h1>
+            <p class="admin-auth-sub">لم يتم إنشاء أي حساب مسؤول بعد. أنشئ حساب المسؤول الرئيسي (Super Admin) لإدارة الموقع والمشرفين.</p>
+
+            <div class="form-group">
+                <label>الاسم الظاهر</label>
+                <input type="text" id="setup-display-name" class="admin-input" placeholder="مثال: مراد مقدام" required>
+            </div>
+            <div class="form-group">
+                <label>اسم المستخدم (إنجليزي بدون مسافات)</label>
+                <input type="text" id="setup-username" class="admin-input" dir="ltr" placeholder="admin" required pattern="[a-zA-Z0-9._-]{3,32}">
+            </div>
+            <div class="form-group">
+                <label>كلمة المرور (6 أحرف فأكثر)</label>
+                <input type="password" id="setup-password" class="admin-input" dir="ltr" placeholder="••••••••" required minlength="6">
+            </div>
+
+            <p id="setup-error" class="admin-error-box" style="display:none;"></p>
+
+            <button type="submit" id="setup-submit-btn" class="btn btn-primary admin-full-btn">
+                <i data-lucide="sparkles"></i> تأسيس الحساب والدخول
+            </button>
+        </form>
+    </section>
+
+    <!-- ═══════════ 3. شاشة تسجيل الدخول ═══════════ -->
+    <section id="admin-login-screen" class="admin-auth-shell" style="display:none;">
+        <form id="login-form" class="card card-glass admin-auth-card">
+            <div class="admin-auth-icon"><i data-lucide="lock"></i></div>
+            <h1>لوحة تحكم الإدارة</h1>
+            <p class="admin-auth-sub">سجّل الدخول بحساب المشرف الخاص بك لإدارة البوابة والملفات</p>
+
+            <div class="form-group">
+                <label>اسم المستخدم</label>
+                <input type="text" id="login-username" class="admin-input" dir="ltr" placeholder="username" autocomplete="username" required>
+            </div>
+            <div class="form-group">
+                <label>كلمة المرور</label>
+                <div class="password-field">
+                    <input type="password" id="login-password" class="admin-input" dir="ltr" placeholder="••••••••" autocomplete="current-password" required>
+                    <button type="button" id="toggle-login-pass" class="password-eye" aria-label="إظهار كلمة المرور">
+                        <i data-lucide="eye"></i>
+                    </button>
+                </div>
+            </div>
+
+            <p id="login-error" class="admin-error-box" style="display:none;"></p>
+
+            <button type="submit" id="login-submit-btn" class="btn btn-primary admin-full-btn">
+                <i data-lucide="log-in"></i> تسجيل الدخول
+            </button>
+
+            <div style="margin-top: var(--space-4); text-align:center;">
+                <a href="index.html" class="admin-back-link"><i data-lucide="arrow-right"></i> العودة لبوابة الطلاب</a>
+            </div>
+        </form>
+    </section>
+
+    <!-- ═══════════ 4. لوحة التحكم الرئيسية ═══════════ -->
+    <div id="admin-app" style="display:none;">
+        <header class="admin-topbar">
+            <div class="container admin-topbar-inner">
+                <div class="admin-brand">
+                    <div class="admin-brand-badge"><i data-lucide="shield"></i></div>
+                    <div>
+                        <div class="admin-brand-title">إدارة بوابة IT</div>
+                        <div id="admin-user-meta" class="admin-brand-sub"></div>
+                    </div>
+                </div>
+                <div class="admin-topbar-actions">
+                    <a href="index.html" class="btn btn-secondary btn-sm" title="عرض الموقع">
+                        <i data-lucide="external-link"></i> <span class="hide-sm">الموقع</span>
+                    </a>
+                    <button type="button" id="btn-change-my-pass" class="btn btn-secondary btn-sm" title="تغيير كلمة المرور">
+                        <i data-lucide="key-round"></i> <span class="hide-sm">كلمة المرور</span>
+                    </button>
+                    <button type="button" id="btn-admin-logout" class="btn btn-danger-soft btn-sm" title="تسجيل الخروج">
+                        <i data-lucide="log-out"></i> <span class="hide-sm">خروج</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="container admin-main">
+            <!-- إحصائيات سريعة -->
+            <section id="admin-stats-bar" class="admin-stats-grid">
+                <div class="admin-stat-card">
+                    <div class="stat-icon is-blue"><i data-lucide="files"></i></div>
+                    <div><div class="stat-value" id="stat-files">-</div><div class="stat-label">الملفات الأكاديمية</div></div>
+                </div>
+                <div class="admin-stat-card">
+                    <div class="stat-icon is-sky"><i data-lucide="book-open"></i></div>
+                    <div><div class="stat-value" id="stat-subjects">-</div><div class="stat-label">المواد الدراسية</div></div>
+                </div>
+                <div class="admin-stat-card">
+                    <div class="stat-icon is-green"><i data-lucide="folders"></i></div>
+                    <div><div class="stat-value" id="stat-categories">-</div><div class="stat-label">الفئات</div></div>
+                </div>
+                <div class="admin-stat-card">
+                    <div class="stat-icon is-gold"><i data-lucide="megaphone"></i></div>
+                    <div><div class="stat-value" id="stat-news">-</div><div class="stat-label">الأخبار والتعاميم</div></div>
+                </div>
+            </section>
+
+            <!-- شريط التبويبات -->
+            <nav id="admin-tabs-nav" class="admin-tabs-nav" role="tablist">
+                <button type="button" class="admin-tab-btn" data-tab="upload" data-perm="upload">
+                    <i data-lucide="upload-cloud"></i> <span>رفع الملفات</span>
+                </button>
+                <button type="button" class="admin-tab-btn" data-tab="files">
+                    <i data-lucide="folder-cog"></i> <span>إدارة الملفات</span>
+                </button>
+                <button type="button" class="admin-tab-btn" data-tab="curriculum" data-perm="subjects">
+                    <i data-lucide="library"></i> <span>المواد والفئات</span>
+                </button>
+                <button type="button" class="admin-tab-btn" data-tab="news" data-perm="news">
+                    <i data-lucide="newspaper"></i> <span>الأخبار والإعلانات</span>
+                </button>
+                <button type="button" class="admin-tab-btn" data-tab="schedule" data-perm="schedule">
+                    <i data-lucide="calendar-days"></i> <span>الجدول الدراسي</span>
+                </button>
+                <button type="button" class="admin-tab-btn" data-tab="super" data-perm="super_admin">
+                    <i data-lucide="crown"></i> <span>المسؤول الرئيسي</span>
+                </button>
+            </nav>
+
+            <!-- ═══ تبويب 1: رفع الملفات ═══ -->
+            <section id="tab-upload" class="admin-tab-panel" style="display:none;">
+                <div class="card">
+                    <div class="panel-head">
+                        <h2><i data-lucide="upload-cloud"></i> رفع ملفات إلى GitHub Releases</h2>
+                        <span class="hint-pill">متاح حتى ~4MB عبر Vercel و ~95MB عبر Worker</span>
+                    </div>
+
+                    <div class="path-grid">
+                        <div>
+                            <label class="path-label">السنة</label>
+                            <select id="up-year" class="admin-select"></select>
+                        </div>
+                        <div>
+                            <label class="path-label">الترم</label>
+                            <select id="up-term" class="admin-select" disabled></select>
+                        </div>
+                        <div>
+                            <label class="path-label">المادة</label>
+                            <div class="inline-add">
+                                <select id="up-subject" class="admin-select" disabled></select>
+                                <button type="button" id="up-quick-add-subj" class="btn btn-secondary btn-sq" title="إضافة مادة" disabled><i data-lucide="plus"></i></button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="path-label">القسم</label>
+                            <select id="up-type" class="admin-select" disabled>
+                                <option value="">— اختر —</option>
+                                <option value="theory">📖 النظري</option>
+                                <option value="practical">💻 العملي</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="path-label">الفئة</label>
+                            <div class="inline-add">
+                                <select id="up-category" class="admin-select" disabled></select>
+                                <button type="button" id="up-quick-add-cat" class="btn btn-secondary btn-sq" title="إضافة فئة" disabled><i data-lucide="plus"></i></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="up-drop-zone" class="drop-zone">
+                        <div class="drop-zone-icon"><i data-lucide="cloud-upload"></i></div>
+                        <h3>اسحب الملفات هنا أو اضغط للاختيار</h3>
+                        <p class="text-muted">يدعم PDF، Word، PowerPoint، الصور، ZIP والفيديو — يمكن تعديل اسم الملف قبل الرفع</p>
+                        <input type="file" id="up-file-input" multiple style="display:none;">
+                    </div>
+
+                    <div id="up-queue-list" class="queue-list"></div>
+
+                    <div id="up-controls" class="queue-controls" style="display:none;">
+                        <button type="button" id="up-clear-btn" class="btn btn-secondary"><i data-lucide="trash-2"></i> مسح القائمة</button>
+                        <button type="button" id="up-start-btn" class="btn btn-primary"><i data-lucide="upload"></i> بدء الرفع والحفظ</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ تبويب 2: إدارة الملفات ═══ -->
+            <section id="tab-files" class="admin-tab-panel" style="display:none;">
+                <div class="card">
+                    <div class="panel-head">
+                        <h2><i data-lucide="folder-cog"></i> تصفح وإدارة الملفات</h2>
+                        <button type="button" id="fm-refresh-btn" class="btn btn-secondary btn-sm"><i data-lucide="refresh-cw"></i> تحديث</button>
+                    </div>
+
+                    <div class="path-grid">
+                        <div><label class="path-label">السنة</label><select id="fm-year" class="admin-select"></select></div>
+                        <div><label class="path-label">الترم</label><select id="fm-term" class="admin-select" disabled></select></div>
+                        <div><label class="path-label">المادة</label><select id="fm-subject" class="admin-select" disabled></select></div>
+                        <div>
+                            <label class="path-label">القسم</label>
+                            <select id="fm-type" class="admin-select" disabled>
+                                <option value="">— اختر —</option>
+                                <option value="theory">📖 النظري</option>
+                                <option value="practical">💻 العملي</option>
+                            </select>
+                        </div>
+                        <div><label class="path-label">الفئة</label><select id="fm-category" class="admin-select" disabled></select></div>
+                    </div>
+
+                    <div id="fm-files-list" class="admin-list-wrap" style="margin-top: var(--space-5);">
+                        <div class="empty-box"><i data-lucide="folder-search"></i><p>اختر المسار أعلاه لعرض الملفات وإدارتها</p></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ تبويب 3: إدارة المواد والفئات ═══ -->
+            <section id="tab-curriculum" class="admin-tab-panel" style="display:none;">
+                <div class="admin-two-col">
+                    <div class="card">
+                        <div class="panel-head">
+                            <h2><i data-lucide="book"></i> إدارة المواد</h2>
+                        </div>
+                        <div class="path-grid" style="grid-template-columns: 1fr 1fr;">
+                            <div><label class="path-label">السنة</label><select id="cur-year" class="admin-select"></select></div>
+                            <div><label class="path-label">الترم</label><select id="cur-term" class="admin-select"></select></div>
+                        </div>
+                        <form id="cur-add-subj-form" class="inline-form" style="margin-top: var(--space-4);">
+                            <input type="text" id="cur-new-subj-name" class="admin-input" placeholder="اسم المادة الجديدة..." required>
+                            <button type="submit" class="btn btn-primary"><i data-lucide="plus"></i> إضافة</button>
+                        </form>
+                        <div id="cur-subjects-list" class="admin-list-wrap" style="margin-top: var(--space-4);"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="panel-head">
+                            <h2><i data-lucide="folder-tree"></i> إدارة الفئات</h2>
+                        </div>
+                        <div class="path-grid" style="grid-template-columns: 1fr 1fr;">
+                            <div><label class="path-label">المادة</label><select id="cur-cat-subject" class="admin-select"></select></div>
+                            <div>
+                                <label class="path-label">القسم</label>
+                                <select id="cur-cat-type" class="admin-select">
+                                    <option value="theory">📖 النظري</option>
+                                    <option value="practical">💻 العملي</option>
+                                </select>
+                            </div>
+                        </div>
+                        <form id="cur-add-cat-form" class="cat-add-form" style="margin-top: var(--space-4);">
+                            <input type="text" id="cur-new-cat-ar" class="admin-input" placeholder="اسم الفئة (عربي)" required>
+                            <input type="text" id="cur-new-cat-en" class="admin-input" placeholder="الاسم بالإنجليزي (اختياري)">
+                            <button type="submit" class="btn btn-primary"><i data-lucide="plus"></i> إضافة</button>
+                        </form>
+                        <div id="cur-categories-list" class="admin-list-wrap" style="margin-top: var(--space-4);"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ تبويب 4: الأخبار والتعاميم والإعلانات ═══ -->
+            <section id="tab-news" class="admin-tab-panel" style="display:none;">
+                <div class="admin-two-col">
+                    <div class="card">
+                        <div class="panel-head">
+                            <h2 id="news-form-title"><i data-lucide="pen-square"></i> نشر خبر / إعلان / تعميم</h2>
+                            <button type="button" id="news-cancel-edit" class="btn btn-secondary btn-sm" style="display:none;">إلغاء التعديل</button>
+                        </div>
+                        <form id="news-form">
+                            <input type="hidden" id="news-edit-row">
+                            <input type="hidden" id="news-edit-fileid">
+                            <div class="form-group">
+                                <label>التصنيف</label>
+                                <select id="news-category" class="admin-select">
+                                    <option value="announcement">📢 خبر / إعلان عام (يظهر في صفحة الأخبار)</option>
+                                    <option value="circular">📌 تعميم / تنبيه (يظهر في صفحة الإعلانات)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>العنوان (بالعربية)</label>
+                                <input type="text" id="news-title-ar" class="admin-input" placeholder="عنوان الخبر أو الإعلان..." required>
+                            </div>
+                            <div class="form-group">
+                                <label>العنوان (بالإنجليزية - اختياري)</label>
+                                <input type="text" id="news-title-en" class="admin-input" dir="ltr" placeholder="Title in English...">
+                            </div>
+                            <div class="form-group">
+                                <label>التفاصيل (بالعربية)</label>
+                                <textarea id="news-body-ar" class="admin-textarea" rows="3" placeholder="اكتب نص الخبر أو التعميم..."></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>التفاصيل (بالإنجليزية - اختياري)</label>
+                                <textarea id="news-body-en" class="admin-textarea" rows="2" dir="ltr" placeholder="Details in English..."></textarea>
+                            </div>
+                            <div id="news-file-group" class="form-group">
+                                <label>صورة أو مرفق (اختياري — يُرفع إلى GitHub)</label>
+                                <input type="file" id="news-file-input" class="admin-input" accept="image/*,.pdf,.doc,.docx">
+                            </div>
+                            <label class="checkbox-row">
+                                <input type="checkbox" id="news-pinned">
+                                <span>📌 تثبيت في أعلى القائمة</span>
+                            </label>
+                            <button type="submit" id="news-submit-btn" class="btn btn-primary admin-full-btn" style="margin-top: var(--space-3);">
+                                <i data-lucide="send"></i> نشر الآن
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <div class="panel-head">
+                            <h2><i data-lucide="list"></i> المنشورات الحالية</h2>
+                            <button type="button" id="news-refresh-btn" class="btn btn-secondary btn-sm"><i data-lucide="refresh-cw"></i></button>
+                        </div>
+                        <div id="admin-news-list" class="admin-list-wrap"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ تبويب 5: الجدول الدراسي ═══ -->
+            <section id="tab-schedule" class="admin-tab-panel" style="display:none;">
+                <div class="admin-two-col">
+                    <div class="card">
+                        <div class="panel-head">
+                            <h2 id="sch-form-title"><i data-lucide="calendar-plus"></i> إضافة / تعديل حصة</h2>
+                            <button type="button" id="sch-cancel-edit" class="btn btn-secondary btn-sm" style="display:none;">إلغاء</button>
+                        </div>
+                        <div class="path-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: var(--space-3);">
+                            <div><label class="path-label">السنة</label><select id="sch-year" class="admin-select"></select></div>
+                            <div><label class="path-label">الترم</label><select id="sch-term" class="admin-select"></select></div>
+                        </div>
+                        <form id="sch-form">
+                            <input type="hidden" id="sch-edit-id">
+                            <div class="path-grid" style="grid-template-columns: 1fr 1fr;">
+                                <div class="form-group">
+                                    <label>اليوم</label>
+                                    <select id="sch-day" class="admin-select">
+                                        <option value="sat">السبت</option>
+                                        <option value="sun">الأحد</option>
+                                        <option value="mon">الإثنين</option>
+                                        <option value="tue">الثلاثاء</option>
+                                        <option value="wed">الأربعاء</option>
+                                        <option value="thu">الخميس</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>النوع</label>
+                                    <select id="sch-type" class="admin-select">
+                                        <option value="lecture">محاضرة</option>
+                                        <option value="lab">معمل / عملي</option>
+                                        <option value="exam">اختبار</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>الوقت (مثال: 08:00 - 10:00)</label>
+                                <input type="text" id="sch-time" class="admin-input" dir="ltr" placeholder="08:00 - 10:00" required>
+                            </div>
+                            <div class="form-group">
+                                <label>المادة (عربي)</label>
+                                <input type="text" id="sch-subject-ar" class="admin-input" placeholder="برمجة 1" required>
+                            </div>
+                            <div class="form-group">
+                                <label>المادة (إنجليزي - اختياري)</label>
+                                <input type="text" id="sch-subject-en" class="admin-input" dir="ltr" placeholder="Programming 1">
+                            </div>
+                            <div class="form-group">
+                                <label>القاعة / المعمل</label>
+                                <input type="text" id="sch-room" class="admin-input" placeholder="قاعة 102 / معمل A">
+                            </div>
+                            <button type="submit" id="sch-submit-btn" class="btn btn-primary admin-full-btn">
+                                <i data-lucide="save"></i> حفظ في الجدول
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <div class="panel-head">
+                            <h2><i data-lucide="table"></i> جدول السنة والترم المختار</h2>
+                            <button type="button" id="sch-refresh-btn" class="btn btn-secondary btn-sm"><i data-lucide="refresh-cw"></i></button>
+                        </div>
+                        <div id="admin-schedule-list" class="admin-list-wrap"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ تبويب 6: لوحة الحساب الرئيسي (Super Admin) ═══ -->
+            <section id="tab-super" class="admin-tab-panel" style="display:none;">
+                <div class="super-subtabs">
+                    <button type="button" class="super-subtab active" data-subtab="admins"><i data-lucide="users"></i> إدارة المشرفين</button>
+                    <button type="button" class="super-subtab" data-subtab="audit"><i data-lucide="history"></i> سجل العمليات</button>
+                    <button type="button" class="super-subtab" data-subtab="settings"><i data-lucide="sliders"></i> إعدادات وروابط الموقع</button>
+                </div>
+
+                <!-- 6A: إدارة المشرفين -->
+                <div id="subtab-admins" class="super-subpanel">
+                    <div class="admin-two-col">
+                        <div class="card">
+                            <div class="panel-head">
+                                <h2 id="adm-form-title"><i data-lucide="user-plus"></i> إضافة / تعديل مشرف</h2>
+                                <button type="button" id="adm-cancel-edit" class="btn btn-secondary btn-sm" style="display:none;">إلغاء</button>
+                            </div>
+                            <form id="adm-form">
+                                <input type="hidden" id="adm-edit-id">
+                                <div class="form-group">
+                                    <label>الاسم الظاهر</label>
+                                    <input type="text" id="adm-display-name" class="admin-input" placeholder="مثال: أحمد علي" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>اسم المستخدم</label>
+                                    <input type="text" id="adm-username" class="admin-input" dir="ltr" placeholder="ahmed_it" required pattern="[a-zA-Z0-9._-]{3,32}">
+                                </div>
+                                <div class="form-group">
+                                    <label id="adm-pass-label">كلمة المرور (6 أحرف فأكثر)</label>
+                                    <input type="password" id="adm-password" class="admin-input" dir="ltr" placeholder="••••••••">
+                                </div>
+                                <div class="path-grid" style="grid-template-columns: 1fr 1fr;">
+                                    <div class="form-group">
+                                        <label>الدور</label>
+                                        <select id="adm-role" class="admin-select">
+                                            <option value="admin">مشرف (حسب الصلاحيات)</option>
+                                            <option value="super_admin">مسؤول رئيسي (صلاحية كاملة)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>حالة الحساب</label>
+                                        <select id="adm-status" class="admin-select">
+                                            <option value="active">نشط</option>
+                                            <option value="disabled">معطّل</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div id="adm-scopes-wrap">
+                                    <div class="form-group">
+                                        <label>صلاحيات العمليات</label>
+                                        <div class="checks-grid">
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-perm" value="upload" checked> <span>📤 رفع ملفات</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-perm" value="edit" checked> <span>✏️ تعديل ونقل</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-perm" value="delete"> <span>🗑 حذف ملفات</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-perm" value="subjects"> <span>📚 المواد والفئات</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-perm" value="news"> <span>📢 الأخبار والإعلانات</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-perm" value="schedule"> <span>📅 الجدول الدراسي</span></label>
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>السنوات المسموح بها</label>
+                                        <div class="checks-grid">
+                                            <label class="checkbox-pill"><input type="checkbox" id="adm-year-all" name="adm-year" value="all" checked> <span>🌐 جميع السنوات</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-year" value="year-1"> <span>السنة الأولى</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-year" value="year-2"> <span>السنة الثانية</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-year" value="year-3"> <span>السنة الثالثة</span></label>
+                                            <label class="checkbox-pill"><input type="checkbox" name="adm-year" value="year-4"> <span>السنة الرابعة</span></label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button type="submit" id="adm-submit-btn" class="btn btn-primary admin-full-btn">
+                                    <i data-lucide="save"></i> حفظ المشرف
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="card">
+                            <div class="panel-head">
+                                <h2><i data-lucide="users"></i> قائمة المشرفين</h2>
+                                <button type="button" id="adm-refresh-btn" class="btn btn-secondary btn-sm"><i data-lucide="refresh-cw"></i></button>
+                            </div>
+                            <div id="admins-list-wrap" class="admin-list-wrap"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 6B: سجل العمليات -->
+                <div id="subtab-audit" class="super-subpanel" style="display:none;">
+                    <div class="card">
+                        <div class="panel-head">
+                            <h2><i data-lucide="history"></i> آخر العمليات الإدارية (Audit Log)</h2>
+                            <button type="button" id="audit-refresh-btn" class="btn btn-secondary btn-sm"><i data-lucide="refresh-cw"></i> تحديث</button>
+                        </div>
+                        <div id="audit-log-wrap" class="admin-list-wrap"></div>
+                    </div>
+                </div>
+
+                <!-- 6C: إعدادات الموقع -->
+                <div id="subtab-settings" class="super-subpanel" style="display:none;">
+                    <div class="card" style="max-width:720px;">
+                        <div class="panel-head">
+                            <h2><i data-lucide="sliders"></i> إعدادات الموقع وروابط التواصل</h2>
+                        </div>
+                        <form id="settings-form">
+                            <div class="path-grid" style="grid-template-columns: 1fr 1fr;">
+                                <div class="form-group">
+                                    <label>رابط WhatsApp</label>
+                                    <input type="url" id="set-whatsapp" class="admin-input" dir="ltr" placeholder="https://wa.me/774828273">
+                                </div>
+                                <div class="form-group">
+                                    <label>رابط Telegram</label>
+                                    <input type="url" id="set-telegram" class="admin-input" dir="ltr" placeholder="https://t.me/...">
+                                </div>
+                                <div class="form-group">
+                                    <label>رابط Instagram</label>
+                                    <input type="url" id="set-instagram" class="admin-input" dir="ltr" placeholder="https://instagram.com/...">
+                                </div>
+                                <div class="form-group">
+                                    <label>رابط GitHub</label>
+                                    <input type="url" id="set-github" class="admin-input" dir="ltr" placeholder="https://github.com/...">
+                                </div>
+                            </div>
+                            <hr style="border:none;border-top:1px solid var(--color-border);margin:var(--space-4) 0;">
+                            <label class="checkbox-row">
+                                <input type="checkbox" id="set-banner-active">
+                                <span>🔔 تفعيل شريط التنبيه أعلى الموقع</span>
+                            </label>
+                            <div class="form-group">
+                                <label>نص التنبيه (عربي)</label>
+                                <input type="text" id="set-banner-ar" class="admin-input" placeholder="مثال: تم رفع نتائج الترم الأول...">
+                            </div>
+                            <div class="form-group">
+                                <label>نص التنبيه (إنجليزي)</label>
+                                <input type="text" id="set-banner-en" class="admin-input" dir="ltr" placeholder="Term 1 results are uploaded...">
+                            </div>
+                            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> حفظ الإعدادات</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- نافذة حوارية عامة للإجراءات السريعة (تعديل/نقل/كلمة المرور) -->
+    <div id="admin-modal" class="modal-overlay">
+        <div class="modal-content" style="max-width:480px;height:auto;max-height:90vh;">
+            <div class="modal-header">
+                <h3 id="admin-modal-title">إجراء</h3>
+                <button type="button" class="modal-close" id="admin-modal-close"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body" id="admin-modal-body" style="padding:var(--space-5);overflow-y:auto;"></div>
+        </div>
+    </div>
+
+    <script src="js/config.js?v=200"></script>
+    <script src="js/toast.js?v=200"></script>
+    <script src="js/preview.js?v=200"></script>
+    <script src="js/admin-api.js?v=200"></script>
+    <script src="js/admin.js?v=200"></script>
+</body>
+</html>

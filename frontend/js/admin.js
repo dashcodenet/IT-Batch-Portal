@@ -1,0 +1,1553 @@
+/**
+ * Admin.js - منطق لوحة التحكم الكاملة (المشرفين + المسؤول الرئيسي)
+ */
+const AdminApp = {
+    admin: null,
+    activeTab: '',
+    uploadQueue: [],
+    currentFilesList: [],
+    currentNewsList: [],
+    currentScheduleSlots: [],
+    currentAdminsList: [],
+
+    YEARS_META: [
+        { id: 'year-1', name: 'السنة الأولى' },
+        { id: 'year-2', name: 'السنة الثانية' },
+        { id: 'year-3', name: 'السنة الثالثة' },
+        { id: 'year-4', name: 'السنة الرابعة' }
+    ],
+    TERMS_META: [
+        { id: 'term-1', name: 'الترم الأول' },
+        { id: 'term-2', name: 'الترم الثاني' }
+    ],
+    PERM_LABELS: {
+        upload: 'رفع',
+        edit: 'تعديل',
+        delete: 'حذف',
+        subjects: 'مواد/فئات',
+        news: 'أخبار',
+        schedule: 'جدول'
+    },
+
+    esc(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    },
+
+    toast(msg, type = 'info') {
+        if (window.Toast && typeof Toast.show === 'function') {
+            Toast.show(msg, type);
+        } else {
+            alert(msg);
+        }
+    },
+
+    hasPerm(perm) {
+        if (!this.admin) return false;
+        if (this.admin.role === 'super_admin') return true;
+        if (perm === 'super_admin') return false;
+        return Array.isArray(this.admin.permissions) && this.admin.permissions.includes(perm);
+    },
+
+    getAllowedYears() {
+        if (!this.admin || this.admin.role === 'super_admin') return this.YEARS_META;
+        const allowed = this.admin.allowedYears || ['all'];
+        if (allowed.includes('all')) return this.YEARS_META;
+        return this.YEARS_META.filter(y => allowed.includes(y.id));
+    },
+
+    formatYear(y) {
+        const found = this.YEARS_META.find(item => item.id === y);
+        return found ? found.name : y;
+    },
+
+    formatTerm(t) {
+        const found = this.TERMS_META.find(item => item.id === t);
+        return found ? found.name : t;
+    },
+
+    formatSize(bytes) {
+        const n = Number(bytes) || 0;
+        if (n > 1048576) return (n / 1048576).toFixed(2) + ' MB';
+        if (n > 1024) return (n / 1024).toFixed(2) + ' KB';
+        return n + ' B';
+    },
+
+    async init() {
+        this.bindAuthScreens();
+        this.bindTopbar();
+        this.bindTabs();
+        this.bindModal();
+        this.bindUploadTab();
+        this.bindFilesTab();
+        this.bindCurriculumTab();
+        this.bindNewsTab();
+        this.bindScheduleTab();
+        this.bindSuperTab();
+
+        const token = AdminApi.getToken();
+        if (token) {
+            try {
+                const res = await AdminApi.callGas('verify_session', { token }, false);
+                if (res.success && res.data?.admin) {
+                    this.enterDashboard(res.data.admin);
+                    return;
+                }
+            } catch (e) {
+                console.warn('Session verify failed:', e);
+            }
+            AdminApi.clearSession();
+        }
+
+        try {
+            const status = await AdminApi.getSetupStatus();
+            if (status.success && status.data?.needsSetup) {
+                this.showScreen('setup');
+                return;
+            }
+        } catch (e) {
+            console.warn('Setup check failed:', e);
+        }
+
+        this.showScreen('login');
+    },
+
+    showScreen(name) {
+        document.getElementById('admin-boot-loader').style.display = name === 'boot' ? 'flex' : 'none';
+        document.getElementById('admin-setup-screen').style.display = name === 'setup' ? 'flex' : 'none';
+        document.getElementById('admin-login-screen').style.display = name === 'login' ? 'flex' : 'none';
+        document.getElementById('admin-app').style.display = name === 'app' ? 'block' : 'none';
+        if (window.lucide) lucide.createIcons();
+    },
+
+    bindAuthScreens() {
+        const togglePass = document.getElementById('toggle-login-pass');
+        const loginPass = document.getElementById('login-password');
+        if (togglePass && loginPass) {
+            togglePass.addEventListener('click', () => {
+                const isPwd = loginPass.type === 'password';
+                loginPass.type = isPwd ? 'text' : 'password';
+                togglePass.innerHTML = `<i data-lucide="${isPwd ? 'eye-off' : 'eye'}"></i>`;
+                if (window.lucide) lucide.createIcons();
+            });
+        }
+
+        document.getElementById('setup-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errEl = document.getElementById('setup-error');
+            const btn = document.getElementById('setup-submit-btn');
+            errEl.style.display = 'none';
+            btn.disabled = true;
+
+            try {
+                const res = await AdminApi.callGas('setup_super_admin', {
+                    displayName: document.getElementById('setup-display-name').value.trim(),
+                    username: document.getElementById('setup-username').value.trim(),
+                    password: document.getElementById('setup-password').value,
+                    userAgent: navigator.userAgent
+                }, false);
+
+                if (res.success && res.data?.token) {
+                    AdminApi.setSession(res.data.token, res.data.admin);
+                    this.toast('تم تأسيس الحساب الرئيسي بنجاح', 'success');
+                    this.enterDashboard(res.data.admin);
+                } else {
+                    errEl.textContent = res.error || 'فشل إنشاء الحساب';
+                    errEl.style.display = 'block';
+                }
+            } catch {
+                errEl.textContent = 'تعذر الاتصال بالخادم';
+                errEl.style.display = 'block';
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errEl = document.getElementById('login-error');
+            const btn = document.getElementById('login-submit-btn');
+            errEl.style.display = 'none';
+            btn.disabled = true;
+
+            try {
+                const res = await AdminApi.callGas('login', {
+                    username: document.getElementById('login-username').value.trim(),
+                    password: document.getElementById('login-password').value,
+                    userAgent: navigator.userAgent
+                }, false);
+
+                if (res.success && res.data?.token) {
+                    AdminApi.setSession(res.data.token, res.data.admin);
+                    this.toast('أهلاً بك ' + res.data.admin.displayName, 'success');
+                    this.enterDashboard(res.data.admin);
+                } else {
+                    errEl.textContent = res.error || 'فشل تسجيل الدخول';
+                    errEl.style.display = 'block';
+                }
+            } catch {
+                errEl.textContent = 'تعذر الاتصال بالخادم';
+                errEl.style.display = 'block';
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    },
+
+    enterDashboard(admin) {
+        this.admin = admin;
+        const roleLabel = admin.role === 'super_admin' ? '👑 مسؤول رئيسي' : '🛡️ مشرف';
+        const years = this.getAllowedYears();
+        const yearText = (admin.role === 'super_admin' || (admin.allowedYears || []).includes('all'))
+            ? 'جميع السنوات'
+            : years.map(y => y.name).join('، ');
+
+        document.getElementById('admin-user-meta').textContent = `${admin.displayName} (${roleLabel}) • ${yearText}`;
+
+        // إظهار/إخفاء التبويبات حسب الصلاحيات
+        const tabBtns = Array.from(document.querySelectorAll('.admin-tab-btn'));
+        let firstVisible = null;
+        tabBtns.forEach(btn => {
+            const req = btn.getAttribute('data-perm');
+            const allowed = !req || this.hasPerm(req);
+            btn.style.display = allowed ? 'inline-flex' : 'none';
+            if (allowed && !firstVisible) firstVisible = btn.getAttribute('data-tab');
+        });
+
+        this.populateAllowedYearsSelects();
+        this.showScreen('app');
+        this.loadOverviewStats();
+
+        if (firstVisible) {
+            this.switchTab(firstVisible);
+        }
+    },
+
+    populateAllowedYearsSelects() {
+        const years = this.getAllowedYears();
+        const optionsHtml = '<option value="">— اختر —</option>' +
+            years.map(y => `<option value="${y.id}">${y.name}</option>`).join('');
+        const directOptionsHtml = years.map(y => `<option value="${y.id}">${y.name}</option>`).join('');
+
+        ['up-year', 'fm-year'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = optionsHtml;
+        });
+
+        ['cur-year', 'sch-year'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = directOptionsHtml;
+        });
+
+        const termHtml = this.TERMS_META.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+        ['cur-term', 'sch-term'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = termHtml;
+        });
+    },
+
+    async loadOverviewStats() {
+        try {
+            const res = await AdminApi.callGas('get_admin_overview');
+            if (res.success && res.data) {
+                document.getElementById('stat-files').textContent = res.data.totalFiles ?? 0;
+                document.getElementById('stat-subjects').textContent = res.data.totalSubjects ?? 0;
+                document.getElementById('stat-categories').textContent = res.data.totalCategories ?? 0;
+                document.getElementById('stat-news').textContent = res.data.totalNews ?? 0;
+            }
+        } catch {}
+    },
+
+    bindTopbar() {
+        document.getElementById('btn-admin-logout').addEventListener('click', async () => {
+            const token = AdminApi.getToken();
+            AdminApi.clearSession();
+            if (token) {
+                AdminApi.callGas('logout', { token }, false).catch(() => {});
+            }
+            this.admin = null;
+            this.showScreen('login');
+            this.toast('تم تسجيل الخروج', 'info');
+        });
+
+        document.getElementById('btn-change-my-pass').addEventListener('click', () => {
+            this.openModal('تغيير كلمة المرور', `
+                <form id="own-pass-form">
+                    <div class="form-group">
+                        <label>كلمة المرور الحالية</label>
+                        <input type="password" id="own-old-pass" class="admin-input" dir="ltr" required>
+                    </div>
+                    <div class="form-group">
+                        <label>كلمة المرور الجديدة (6 أحرف فأكثر)</label>
+                        <input type="password" id="own-new-pass" class="admin-input" dir="ltr" minlength="6" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary admin-full-btn">حفظ كلمة المرور</button>
+                </form>
+            `);
+            document.getElementById('own-pass-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const res = await AdminApi.callGas('change_password', {
+                    oldPassword: document.getElementById('own-old-pass').value,
+                    newPassword: document.getElementById('own-new-pass').value
+                });
+                if (res.success) {
+                    this.closeModal();
+                    this.toast('تم تحديث كلمة المرور بنجاح', 'success');
+                } else {
+                    this.toast(res.error || 'فشل التحديث', 'error');
+                }
+            });
+        });
+    },
+
+    bindTabs() {
+        document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const tab = btn.getAttribute('data-tab');
+                this.switchTab(tab);
+            });
+        });
+    },
+
+    switchTab(tabName) {
+        this.activeTab = tabName;
+        document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-tab') === tabName);
+        });
+        document.querySelectorAll('.admin-tab-panel').forEach(panel => {
+            panel.style.display = panel.id === `tab-${tabName}` ? 'block' : 'none';
+        });
+
+        if (tabName === 'curriculum') this.loadCurriculumTab();
+        if (tabName === 'news') this.loadNewsList();
+        if (tabName === 'schedule') this.loadScheduleList();
+        if (tabName === 'super') {
+            this.loadAdminsList();
+            this.loadSiteSettingsForm();
+        }
+        if (window.lucide) lucide.createIcons();
+    },
+
+    bindModal() {
+        const modal = document.getElementById('admin-modal');
+        document.getElementById('admin-modal-close').addEventListener('click', () => this.closeModal());
+        modal.addEventListener('click', (e) => { if (e.target === modal) this.closeModal(); });
+    },
+
+    openModal(title, html) {
+        document.getElementById('admin-modal-title').textContent = title;
+        document.getElementById('admin-modal-body').innerHTML = html;
+        document.getElementById('admin-modal').classList.add('active');
+        if (window.lucide) lucide.createIcons();
+    },
+
+    closeModal() {
+        document.getElementById('admin-modal').classList.remove('active');
+        document.getElementById('admin-modal-body').innerHTML = '';
+    },
+
+    fillSelect(selectEl, items, labelKey = 'name', valKey = 'id') {
+        selectEl.innerHTML = '<option value="">— اختر —</option>' +
+            items.map(i => {
+                const val = typeof i === 'string' ? i : i[valKey];
+                const lbl = typeof i === 'string' ? i : i[labelKey];
+                return `<option value="${this.esc(val)}">${this.esc(lbl)}</option>`;
+            }).join('');
+    },
+
+    // =========================================================================
+    // TAB 1: UPLOAD FILES
+    // =========================================================================
+    bindUploadTab() {
+        const yr = document.getElementById('up-year');
+        const tm = document.getElementById('up-term');
+        const sb = document.getElementById('up-subject');
+        const ty = document.getElementById('up-type');
+        const ct = document.getElementById('up-category');
+        const btnAddSubj = document.getElementById('up-quick-add-subj');
+        const btnAddCat = document.getElementById('up-quick-add-cat');
+
+        const resetSelect = (el, disable = true) => {
+            el.innerHTML = '<option value="">— اختر —</option>';
+            el.disabled = disable;
+        };
+
+        yr.addEventListener('change', () => {
+            resetSelect(tm, !yr.value);
+            resetSelect(sb, true);
+            ty.value = ''; ty.disabled = true;
+            resetSelect(ct, true);
+            btnAddSubj.disabled = true;
+            btnAddCat.disabled = true;
+            if (yr.value) {
+                this.fillSelect(tm, this.TERMS_META);
+                tm.disabled = false;
+            }
+        });
+
+        const loadSubjs = async () => {
+            resetSelect(sb, true);
+            ty.value = ''; ty.disabled = true;
+            resetSelect(ct, true);
+            btnAddCat.disabled = true;
+            btnAddSubj.disabled = !tm.value || !this.hasPerm('subjects');
+            if (!tm.value) return;
+
+            const res = await AdminApi.callGas('get_curriculum_data', { level: 'subjects', year: yr.value, term: tm.value });
+            if (res.success) {
+                this.fillSelect(sb, res.data || []);
+                sb.disabled = false;
+            }
+        };
+
+        const loadCats = async () => {
+            resetSelect(ct, true);
+            btnAddCat.disabled = !ty.value || !this.hasPerm('subjects');
+            if (!ty.value) return;
+
+            const res = await AdminApi.callGas('get_categories', {
+                year: yr.value, term: tm.value, subject: sb.value, type: ty.value
+            });
+            if (res.success) {
+                this.fillSelect(ct, res.data || [], 'nameAr', 'id');
+                ct.disabled = false;
+            }
+        };
+
+        tm.addEventListener('change', loadSubjs);
+        sb.addEventListener('change', () => {
+            ty.value = ''; ty.disabled = !sb.value;
+            resetSelect(ct, true);
+            btnAddCat.disabled = true;
+        });
+        ty.addEventListener('change', loadCats);
+
+        btnAddSubj.addEventListener('click', () => {
+            const name = prompt('أدخل اسم المادة الجديدة:');
+            if (!name || !name.trim()) return;
+            AdminApi.callGas('add_subject', { year: yr.value, term: tm.value, subject: name.trim() }).then(res => {
+                if (res.success) {
+                    this.toast('تمت إضافة المادة', 'success');
+                    loadSubjs().then(() => { sb.value = name.trim(); sb.dispatchEvent(new Event('change')); });
+                } else {
+                    this.toast(res.error || 'فشلت الإضافة', 'error');
+                }
+            });
+        });
+
+        btnAddCat.addEventListener('click', () => {
+            const nameAr = prompt('اسم الفئة بالعربية:');
+            if (!nameAr || !nameAr.trim()) return;
+            const nameEn = prompt('اسم الفئة بالإنجليزية (اختياري):') || nameAr.trim();
+            const catId = 'c_' + Date.now();
+            AdminApi.callGas('add_category', {
+                id: catId, nameAr: nameAr.trim(), nameEn: nameEn.trim(),
+                year: yr.value, term: tm.value, subject: sb.value, type: ty.value
+            }).then(res => {
+                if (res.success) {
+                    this.toast('تمت إضافة الفئة', 'success');
+                    loadCats().then(() => { ct.value = catId; });
+                } else {
+                    this.toast(res.error || 'فشلت الإضافة', 'error');
+                }
+            });
+        });
+
+        const dropZone = document.getElementById('up-drop-zone');
+        const fileInput = document.getElementById('up-file-input');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragging'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragging');
+            this.enqueueFiles(Array.from(e.dataTransfer.files));
+        });
+        fileInput.addEventListener('change', () => {
+            this.enqueueFiles(Array.from(fileInput.files));
+            fileInput.value = '';
+        });
+
+        document.getElementById('up-clear-btn').addEventListener('click', () => {
+            this.uploadQueue = [];
+            this.renderUploadQueue();
+        });
+        document.getElementById('up-start-btn').addEventListener('click', () => this.startUploadQueue());
+    },
+
+    enqueueFiles(files) {
+        const yr = document.getElementById('up-year').value;
+        const tm = document.getElementById('up-term').value;
+        const sb = document.getElementById('up-subject').value;
+        const ty = document.getElementById('up-type').value;
+        const ct = document.getElementById('up-category').value;
+
+        if (!yr || !tm || !sb || !ty || !ct) {
+            this.toast('يرجى تحديد المسار كاملاً (السنة إلى الفئة) قبل اختيار الملفات', 'error');
+            return;
+        }
+
+        files.forEach(file => {
+            if (file.size > 95 * 1024 * 1024) {
+                this.toast(`${file.name}: الحد الأقصى عبر الوسيط 95MB`, 'error');
+                return;
+            }
+            this.uploadQueue.push({
+                file,
+                customName: file.name,
+                status: 'pending',
+                progress: 0,
+                error: ''
+            });
+        });
+        this.renderUploadQueue();
+    },
+
+    renderUploadQueue() {
+        const list = document.getElementById('up-queue-list');
+        const controls = document.getElementById('up-controls');
+        if (this.uploadQueue.length === 0) {
+            list.innerHTML = '';
+            controls.style.display = 'none';
+            return;
+        }
+        controls.style.display = 'flex';
+
+        list.innerHTML = this.uploadQueue.map((item, idx) => {
+            const badge = item.status === 'done' ? '✅ تم الرفع'
+                : item.status === 'uploading' ? `⏳ ${item.progress}%`
+                : item.status === 'error' ? `❌ ${this.esc(item.error)}`
+                : '🕒 بانتظار الرفع';
+
+            return `
+                <div class="queue-item">
+                    <div class="queue-row">
+                        <input type="text" class="queue-name-input" data-idx="${idx}" value="${this.esc(item.customName)}" ${item.status !== 'pending' && item.status !== 'error' ? 'disabled' : ''}>
+                        <span class="badge badge-muted">${this.formatSize(item.file.size)}</span>
+                        <span style="font-size:0.85rem;">${badge}</span>
+                        ${item.status === 'pending' || item.status === 'error' ? `<button type="button" class="btn btn-danger-soft btn-sm queue-rm" data-idx="${idx}"><i data-lucide="x"></i></button>` : ''}
+                    </div>
+                    <div class="queue-bar"><div class="queue-bar-fill" style="width:${item.progress}%;${item.status === 'done' ? 'background:var(--color-accent);' : item.status === 'error' ? 'background:var(--color-danger);' : ''}"></div></div>
+                </div>
+            `;
+        }).join('');
+
+        list.querySelectorAll('.queue-name-input').forEach(inp => {
+            inp.addEventListener('input', (e) => {
+                const i = Number(e.target.getAttribute('data-idx'));
+                if (this.uploadQueue[i]) this.uploadQueue[i].customName = e.target.value;
+            });
+        });
+        list.querySelectorAll('.queue-rm').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const i = Number(btn.getAttribute('data-idx'));
+                this.uploadQueue.splice(i, 1);
+                this.renderUploadQueue();
+            });
+        });
+        if (window.lucide) lucide.createIcons();
+    },
+
+    async startUploadQueue() {
+        const yr = document.getElementById('up-year').value;
+        const tm = document.getElementById('up-term').value;
+        const sb = document.getElementById('up-subject').value;
+        const ty = document.getElementById('up-type').value;
+        const ct = document.getElementById('up-category').value;
+
+        if (!yr || !tm || !sb || !ty || !ct) {
+            this.toast('حدد المسار كاملاً أولاً', 'error');
+            return;
+        }
+
+        const startBtn = document.getElementById('up-start-btn');
+        startBtn.disabled = true;
+        let successCount = 0;
+
+        for (let i = 0; i < this.uploadQueue.length; i++) {
+            const item = this.uploadQueue[i];
+            if (item.status === 'done') continue;
+
+            try {
+                item.status = 'uploading';
+                item.progress = 0;
+                item.error = '';
+                this.renderUploadQueue();
+
+                const uploadRes = await AdminApi.uploadToGitHub(
+                    item.file,
+                    { permission: 'upload', year: yr },
+                    (pct) => {
+                        item.progress = pct;
+                        const fill = document.querySelectorAll('#up-queue-list .queue-bar-fill')[i];
+                        if (fill) fill.style.width = `${pct}%`;
+                    }
+                );
+
+                const finalName = (item.customName || item.file.name).trim();
+                const ext = (item.file.name.includes('.') ? item.file.name.split('.').pop() : 'FILE').toUpperCase();
+                const isImg = item.file.type && item.file.type.startsWith('image/');
+
+                const saveRes = await AdminApi.callGas('save_academic_file', {
+                    fileId: uploadRes.assetId,
+                    fileName: finalName,
+                    fileType: isImg ? 'photo' : 'document',
+                    fileSize: item.file.size,
+                    fileFormat: ext,
+                    storageType: 'github',
+                    github_asset_id: uploadRes.assetId,
+                    year: yr,
+                    term: tm,
+                    subject: sb,
+                    type: ty,
+                    category: ct
+                });
+
+                if (!saveRes.success) throw new Error(saveRes.error || 'فشل الحفظ في Google Sheets');
+
+                item.status = 'done';
+                item.progress = 100;
+                successCount++;
+                this.renderUploadQueue();
+            } catch (err) {
+                item.status = 'error';
+                item.error = err.message || 'فشل الرفع';
+                this.renderUploadQueue();
+            }
+        }
+
+        startBtn.disabled = false;
+        this.loadOverviewStats();
+        if (successCount > 0) {
+            this.toast(`تم رفع وحفظ ${successCount} ملف بنجاح`, 'success');
+        }
+    },
+
+    // =========================================================================
+    // TAB 2: MANAGE FILES
+    // =========================================================================
+    bindFilesTab() {
+        const yr = document.getElementById('fm-year');
+        const tm = document.getElementById('fm-term');
+        const sb = document.getElementById('fm-subject');
+        const ty = document.getElementById('fm-type');
+        const ct = document.getElementById('fm-category');
+
+        const resetSelect = (el, disable = true) => {
+            el.innerHTML = '<option value="">— اختر —</option>';
+            el.disabled = disable;
+        };
+
+        yr.addEventListener('change', () => {
+            resetSelect(tm, !yr.value);
+            resetSelect(sb, true);
+            ty.value = ''; ty.disabled = true;
+            resetSelect(ct, true);
+            if (yr.value) {
+                this.fillSelect(tm, this.TERMS_META);
+                tm.disabled = false;
+            }
+        });
+
+        tm.addEventListener('change', async () => {
+            resetSelect(sb, true);
+            ty.value = ''; ty.disabled = true;
+            resetSelect(ct, true);
+            if (!tm.value) return;
+            const res = await AdminApi.callGas('get_curriculum_data', { level: 'subjects', year: yr.value, term: tm.value });
+            if (res.success) { this.fillSelect(sb, res.data || []); sb.disabled = false; }
+        });
+
+        sb.addEventListener('change', () => {
+            ty.value = ''; ty.disabled = !sb.value;
+            resetSelect(ct, true);
+        });
+
+        ty.addEventListener('change', async () => {
+            resetSelect(ct, true);
+            if (!ty.value) return;
+            const res = await AdminApi.callGas('get_categories', { year: yr.value, term: tm.value, subject: sb.value, type: ty.value });
+            if (res.success) { this.fillSelect(ct, res.data || [], 'nameAr', 'id'); ct.disabled = false; }
+        });
+
+        ct.addEventListener('change', () => this.loadFilesList());
+        document.getElementById('fm-refresh-btn').addEventListener('click', () => this.loadFilesList());
+    },
+
+    async loadFilesList() {
+        const yr = document.getElementById('fm-year').value;
+        const tm = document.getElementById('fm-term').value;
+        const sb = document.getElementById('fm-subject').value;
+        const ty = document.getElementById('fm-type').value;
+        const ct = document.getElementById('fm-category').value;
+        const wrap = document.getElementById('fm-files-list');
+
+        if (!yr || !tm || !sb || !ty || !ct) {
+            wrap.innerHTML = `<div class="empty-box"><i data-lucide="folder-search"></i><p>اختر المسار كاملاً لعرض الملفات</p></div>`;
+            if (window.lucide) lucide.createIcons();
+            return;
+        }
+
+        wrap.innerHTML = `<p class="text-muted">جاري تحميل الملفات...</p>`;
+        const res = await AdminApi.callGas('get_admin_data', {
+            level: 'files', year: yr, term: tm, subject: sb, type: ty, category: ct
+        });
+
+        if (!res.success) {
+            wrap.innerHTML = `<div class="admin-error-box">${this.esc(res.error)}</div>`;
+            return;
+        }
+
+        this.currentFilesList = res.data || [];
+        if (this.currentFilesList.length === 0) {
+            wrap.innerHTML = `<div class="empty-box"><i data-lucide="inbox"></i><p>لا توجد ملفات في هذه الفئة</p></div>`;
+            if (window.lucide) lucide.createIcons();
+            return;
+        }
+
+        const canEdit = this.hasPerm('edit');
+        const canDelete = this.hasPerm('delete');
+
+        wrap.innerHTML = this.currentFilesList.map((f, idx) => `
+            <div class="admin-row-card">
+                <div class="admin-row-info">
+                    <div class="admin-row-title">${this.esc(f.fileName)}</div>
+                    <div class="admin-row-meta">
+                        <span>📦 ${this.esc(f.fileSize)}</span>
+                        <span>📅 ${this.esc(f.date)}</span>
+                        <span class="badge ${f.storageType === 'github' ? 'badge-primary' : 'badge-gold'}">${this.esc(f.storageType)}</span>
+                    </div>
+                </div>
+                <div class="admin-row-actions">
+                    <button type="button" class="btn btn-secondary btn-sm fm-preview" data-idx="${idx}" title="معاينة"><i data-lucide="eye"></i></button>
+                    ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm fm-rename" data-idx="${idx}" title="تعديل الاسم"><i data-lucide="pencil"></i></button>` : ''}
+                    ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm fm-move" data-idx="${idx}" title="نقل"><i data-lucide="folder-input"></i></button>` : ''}
+                    ${canDelete ? `<button type="button" class="btn btn-danger-soft btn-sm fm-del" data-idx="${idx}" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}
+                </div>
+            </div>
+        `).join('');
+
+        wrap.querySelectorAll('.fm-preview').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const f = this.currentFilesList[Number(btn.dataset.idx)];
+                if (f && window.PreviewManager) {
+                    PreviewManager.open(f.previewUrl, f.downloadUrl, f.fileName, f.fileType, f.fileName);
+                }
+            });
+        });
+
+        wrap.querySelectorAll('.fm-rename').forEach(btn => {
+            btn.addEventListener('click', () => this.openRenameFileModal(this.currentFilesList[Number(btn.dataset.idx)]));
+        });
+
+        wrap.querySelectorAll('.fm-move').forEach(btn => {
+            btn.addEventListener('click', () => this.openMoveFileModal(this.currentFilesList[Number(btn.dataset.idx)]));
+        });
+
+        wrap.querySelectorAll('.fm-del').forEach(btn => {
+            btn.addEventListener('click', () => this.deleteFileCompletely(this.currentFilesList[Number(btn.dataset.idx)], yr));
+        });
+
+        if (window.lucide) lucide.createIcons();
+    },
+
+    openRenameFileModal(file) {
+        this.openModal('تعديل اسم الملف', `
+            <form id="rename-file-form">
+                <div class="form-group">
+                    <label>الاسم الجديد</label>
+                    <input type="text" id="new-file-name-inp" class="admin-input" value="${this.esc(file.fileName)}" required>
+                </div>
+                <button type="submit" class="btn btn-primary admin-full-btn">حفظ التعديل</button>
+            </form>
+        `);
+        document.getElementById('rename-file-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newName = document.getElementById('new-file-name-inp').value.trim();
+            const res = await AdminApi.callGas('rename_academic_file', {
+                rowNumber: file.rowNumber, fileId: file.fileId, newName
+            });
+            if (res.success) {
+                this.closeModal();
+                this.toast('تم تعديل اسم الملف', 'success');
+                this.loadFilesList();
+            } else {
+                this.toast(res.error || 'فشل التعديل', 'error');
+            }
+        });
+    },
+
+    openMoveFileModal(file) {
+        const years = this.getAllowedYears();
+        this.openModal('نقل الملف إلى مسار آخر', `
+            <form id="move-file-form">
+                <p class="text-muted" style="font-size:0.85rem;margin-bottom:12px;">الملف: <strong>${this.esc(file.fileName)}</strong></p>
+                <div class="form-group"><label>السنة الهدف</label><select id="mv-year" class="admin-select">${years.map(y => `<option value="${y.id}">${y.name}</option>`).join('')}</select></div>
+                <div class="form-group"><label>الترم الهدف</label><select id="mv-term" class="admin-select">${this.TERMS_META.map(t => `<option value="${t.id}">${t.name}</option>`).join('')}</select></div>
+                <div class="form-group"><label>المادة الهدف</label><select id="mv-subject" class="admin-select" required></select></div>
+                <div class="form-group"><label>القسم</label><select id="mv-type" class="admin-select"><option value="theory">النظري</option><option value="practical">العملي</option></select></div>
+                <div class="form-group"><label>الفئة الهدف</label><select id="mv-category" class="admin-select" required></select></div>
+                <button type="submit" class="btn btn-primary admin-full-btn">نقل الملف الآن</button>
+            </form>
+        `);
+
+        const mvY = document.getElementById('mv-year');
+        const mvT = document.getElementById('mv-term');
+        const mvS = document.getElementById('mv-subject');
+        const mvTy = document.getElementById('mv-type');
+        const mvC = document.getElementById('mv-category');
+
+        const loadMvCats = async () => {
+            if (!mvS.value) { mvC.innerHTML = ''; return; }
+            const res = await AdminApi.callGas('get_categories', {
+                year: mvY.value, term: mvT.value, subject: mvS.value, type: mvTy.value
+            });
+            this.fillSelect(mvC, res.success ? (res.data || []) : [], 'nameAr', 'id');
+        };
+        const loadMvSubjs = async () => {
+            const res = await AdminApi.callGas('get_curriculum_data', { level: 'subjects', year: mvY.value, term: mvT.value });
+            this.fillSelect(mvS, res.success ? (res.data || []) : []);
+            mvC.innerHTML = '';
+        };
+
+        mvY.addEventListener('change', loadMvSubjs);
+        mvT.addEventListener('change', loadMvSubjs);
+        mvS.addEventListener('change', loadMvCats);
+        mvTy.addEventListener('change', loadMvCats);
+        loadMvSubjs();
+
+        document.getElementById('move-file-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!mvS.value || !mvC.value) {
+                this.toast('اختر المادة والفئة الهدف', 'error');
+                return;
+            }
+            const res = await AdminApi.callGas('move_academic_file', {
+                rowNumber: file.rowNumber,
+                fileId: file.fileId,
+                year: mvY.value,
+                term: mvT.value,
+                subject: mvS.value,
+                type: mvTy.value,
+                category: mvC.value
+            });
+            if (res.success) {
+                this.closeModal();
+                this.toast('تم نقل الملف بنجاح', 'success');
+                this.loadFilesList();
+            } else {
+                this.toast(res.error || 'فشل النقل', 'error');
+            }
+        });
+    },
+
+    async deleteFileCompletely(file, year) {
+        if (!confirm(`هل أنت متأكد من حذف الملف نهائياً؟\n"${file.fileName}"\n(سيُحذف من قاعدة البيانات ومن GitHub Releases أيضاً)`)) {
+            return;
+        }
+        try {
+            if (file.storageType === 'github' && file.githubAssetId) {
+                await AdminApi.deleteFromGitHub(file.githubAssetId, { permission: 'delete', year });
+            }
+            const res = await AdminApi.callGas('delete_academic_file', {
+                rowNumber: file.rowNumber, fileId: file.fileId
+            });
+            if (res.success) {
+                this.toast('تم حذف الملف من الجدول ومن GitHub بنجاح', 'success');
+                this.loadFilesList();
+                this.loadOverviewStats();
+            } else {
+                this.toast(res.error || 'فشل الحذف', 'error');
+            }
+        } catch (err) {
+            this.toast('تعذر الحذف: ' + err.message, 'error');
+        }
+    },
+
+    // =========================================================================
+    // TAB 3: CURRICULUM (SUBJECTS & CATEGORIES)
+    // =========================================================================
+    bindCurriculumTab() {
+        const curY = document.getElementById('cur-year');
+        const curT = document.getElementById('cur-term');
+        const catSubj = document.getElementById('cur-cat-subject');
+        const catType = document.getElementById('cur-cat-type');
+
+        curY.addEventListener('change', () => this.loadCurriculumTab());
+        curT.addEventListener('change', () => this.loadCurriculumTab());
+        catSubj.addEventListener('change', () => this.loadCurriculumCategories());
+        catType.addEventListener('change', () => this.loadCurriculumCategories());
+
+        document.getElementById('cur-add-subj-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const inp = document.getElementById('cur-new-subj-name');
+            const name = inp.value.trim();
+            if (!name) return;
+            const res = await AdminApi.callGas('add_subject', { year: curY.value, term: curT.value, subject: name });
+            if (res.success) {
+                inp.value = '';
+                this.toast('تمت إضافة المادة', 'success');
+                this.loadCurriculumTab();
+                this.loadOverviewStats();
+            } else {
+                this.toast(res.error || 'فشلت الإضافة', 'error');
+            }
+        });
+
+        document.getElementById('cur-add-cat-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!catSubj.value) { this.toast('اختر المادة أولاً', 'error'); return; }
+            const ar = document.getElementById('cur-new-cat-ar');
+            const en = document.getElementById('cur-new-cat-en');
+            const res = await AdminApi.callGas('add_category', {
+                id: 'c_' + Date.now(),
+                nameAr: ar.value.trim(),
+                nameEn: (en.value.trim() || ar.value.trim()),
+                year: curY.value,
+                term: curT.value,
+                subject: catSubj.value,
+                type: catType.value
+            });
+            if (res.success) {
+                ar.value = ''; en.value = '';
+                this.toast('تمت إضافة الفئة', 'success');
+                this.loadCurriculumCategories();
+                this.loadOverviewStats();
+            } else {
+                this.toast(res.error || 'فشلت الإضافة', 'error');
+            }
+        });
+    },
+
+    async loadCurriculumTab() {
+        const yr = document.getElementById('cur-year').value;
+        const tm = document.getElementById('cur-term').value;
+        const list = document.getElementById('cur-subjects-list');
+        const catSubj = document.getElementById('cur-cat-subject');
+        if (!yr || !tm) return;
+
+        list.innerHTML = `<p class="text-muted">جاري التحميل...</p>`;
+        const res = await AdminApi.callGas('get_curriculum_data', { level: 'subjects', year: yr, term: tm });
+        const subjects = res.success ? (res.data || []) : [];
+
+        this.fillSelect(catSubj, subjects);
+        if (subjects.length > 0) catSubj.value = subjects[0];
+        this.loadCurriculumCategories();
+
+        if (subjects.length === 0) {
+            list.innerHTML = `<div class="empty-box"><p>لا توجد مواد في هذا الترم</p></div>`;
+            return;
+        }
+
+        list.innerHTML = subjects.map(s => `
+            <div class="admin-row-card">
+                <div class="admin-row-info"><div class="admin-row-title">📚 ${this.esc(s)}</div></div>
+                <div class="admin-row-actions">
+                    <button type="button" class="btn btn-secondary btn-sm subj-ren" data-subj="${this.esc(s)}"><i data-lucide="pencil"></i></button>
+                    <button type="button" class="btn btn-danger-soft btn-sm subj-del" data-subj="${this.esc(s)}"><i data-lucide="trash-2"></i></button>
+                </div>
+            </div>
+        `).join('');
+
+        list.querySelectorAll('.subj-ren').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const oldS = btn.dataset.subj;
+                const newS = prompt('الاسم الجديد للمادة:', oldS);
+                if (!newS || !newS.trim() || newS.trim() === oldS) return;
+                const r = await AdminApi.callGas('rename_subject', { year: yr, term: tm, oldSubject: oldS, newSubject: newS.trim() });
+                if (r.success) { this.toast('تم تعديل المادة وتحديث ملفاتها', 'success'); this.loadCurriculumTab(); }
+                else this.toast(r.error || 'فشل التعديل', 'error');
+            });
+        });
+
+        list.querySelectorAll('.subj-del').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const s = btn.dataset.subj;
+                if (!confirm(`حذف المادة "${s}"؟`)) return;
+                const r = await AdminApi.callGas('delete_subject', { year: yr, term: tm, subject: s });
+                if (r.success) { this.toast('تم حذف المادة', 'success'); this.loadCurriculumTab(); this.loadOverviewStats(); }
+                else this.toast(r.error || 'تعذر الحذف', 'error');
+            });
+        });
+
+        if (window.lucide) lucide.createIcons();
+    },
+
+    async loadCurriculumCategories() {
+        const yr = document.getElementById('cur-year').value;
+        const tm = document.getElementById('cur-term').value;
+        const sb = document.getElementById('cur-cat-subject').value;
+        const ty = document.getElementById('cur-cat-type').value;
+        const list = document.getElementById('cur-categories-list');
+
+        if (!sb) {
+            list.innerHTML = `<div class="empty-box"><p>اختر مادة لعرض فئاتها</p></div>`;
+            return;
+        }
+
+        const res = await AdminApi.callGas('get_categories', { year: yr, term: tm, subject: sb, type: ty });
+        const cats = res.success ? (res.data || []) : [];
+
+        if (cats.length === 0) {
+            list.innerHTML = `<div class="empty-box"><p>لا توجد فئات في هذا القسم</p></div>`;
+            return;
+        }
+
+        list.innerHTML = cats.map(c => `
+            <div class="admin-row-card">
+                <div class="admin-row-info">
+                    <div class="admin-row-title">📁 ${this.esc(c.nameAr)}</div>
+                    <div class="admin-row-meta"><span>${this.esc(c.nameEn)}</span></div>
+                </div>
+                <div class="admin-row-actions">
+                    <button type="button" class="btn btn-secondary btn-sm cat-ren" data-id="${this.esc(c.id)}" data-ar="${this.esc(c.nameAr)}" data-en="${this.esc(c.nameEn)}"><i data-lucide="pencil"></i></button>
+                    <button type="button" class="btn btn-danger-soft btn-sm cat-del" data-id="${this.esc(c.id)}" data-ar="${this.esc(c.nameAr)}"><i data-lucide="trash-2"></i></button>
+                </div>
+            </div>
+        `).join('');
+
+        list.querySelectorAll('.cat-ren').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const ar = prompt('الاسم بالعربية:', btn.dataset.ar);
+                if (!ar || !ar.trim()) return;
+                const en = prompt('الاسم بالإنجليزية:', btn.dataset.en) || ar.trim();
+                const r = await AdminApi.callGas('rename_category', { id: btn.dataset.id, nameAr: ar.trim(), nameEn: en.trim() });
+                if (r.success) { this.toast('تم تحديث الفئة', 'success'); this.loadCurriculumCategories(); }
+                else this.toast(r.error || 'فشل التحديث', 'error');
+            });
+        });
+
+        list.querySelectorAll('.cat-del').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (!confirm(`حذف الفئة "${btn.dataset.ar}"؟`)) return;
+                const r = await AdminApi.callGas('delete_category', { id: btn.dataset.id });
+                if (r.success) { this.toast('تم حذف الفئة', 'success'); this.loadCurriculumCategories(); this.loadOverviewStats(); }
+                else this.toast(r.error || 'تعذر الحذف', 'error');
+            });
+        });
+
+        if (window.lucide) lucide.createIcons();
+    },
+
+    // =========================================================================
+    // TAB 4: NEWS & CIRCULARS
+    // =========================================================================
+    bindNewsTab() {
+        document.getElementById('news-refresh-btn').addEventListener('click', () => this.loadNewsList());
+        document.getElementById('news-cancel-edit').addEventListener('click', () => this.resetNewsForm());
+
+        document.getElementById('news-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('news-submit-btn');
+            btn.disabled = true;
+
+            try {
+                const editRow = document.getElementById('news-edit-row').value;
+                const editFileId = document.getElementById('news-edit-fileid').value;
+                const payload = {
+                    category: document.getElementById('news-category').value,
+                    titleAr: document.getElementById('news-title-ar').value.trim(),
+                    titleEn: document.getElementById('news-title-en').value.trim(),
+                    bodyAr: document.getElementById('news-body-ar').value.trim(),
+                    bodyEn: document.getElementById('news-body-en').value.trim(),
+                    pinned: document.getElementById('news-pinned').checked
+                };
+
+                if (editRow || editFileId) {
+                    const res = await AdminApi.callGas('update_web_news', {
+                        rowNumber: editRow,
+                        fileId: editFileId,
+                        ...payload
+                    });
+                    if (!res.success) throw new Error(res.error || 'فشل التحديث');
+                    this.toast('تم تحديث المنشور بنجاح', 'success');
+                } else {
+                    const fileInput = document.getElementById('news-file-input');
+                    const file = fileInput.files && fileInput.files[0];
+
+                    if (file) {
+                        const upRes = await AdminApi.uploadToGitHub(file, { permission: 'news' });
+                        const isImg = file.type && file.type.startsWith('image/');
+                        payload.storageType = 'github';
+                        payload.github_asset_id = upRes.assetId;
+                        payload.fileId = upRes.assetId;
+                        payload.fileName = file.name;
+                        payload.fileType = isImg ? 'photo' : 'document';
+                        payload.fileSize = file.size;
+                    } else {
+                        payload.storageType = 'none';
+                        payload.fileType = 'text';
+                    }
+
+                    const res = await AdminApi.callGas('save_web_news', payload);
+                    if (!res.success) throw new Error(res.error || 'فشل النشر');
+                    this.toast('تم النشر بنجاح', 'success');
+                }
+
+                this.resetNewsForm();
+                this.loadNewsList();
+                this.loadOverviewStats();
+            } catch (err) {
+                this.toast(err.message || 'حدث خطأ', 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    },
+
+    resetNewsForm() {
+        document.getElementById('news-form').reset();
+        document.getElementById('news-edit-row').value = '';
+        document.getElementById('news-edit-fileid').value = '';
+        document.getElementById('news-file-group').style.display = 'block';
+        document.getElementById('news-cancel-edit').style.display = 'none';
+        document.getElementById('news-form-title').innerHTML = '<i data-lucide="pen-square"></i> نشر خبر / إعلان / تعميم';
+        document.getElementById('news-submit-btn').innerHTML = '<i data-lucide="send"></i> نشر الآن';
+        if (window.lucide) lucide.createIcons();
+    },
+
+    async loadNewsList() {
+        const wrap = document.getElementById('admin-news-list');
+        wrap.innerHTML = `<p class="text-muted">جاري التحميل...</p>`;
+
+        const res = await AdminApi.callGas('get_news_files');
+        if (!res.success) {
+            wrap.innerHTML = `<div class="admin-error-box">${this.esc(res.error)}</div>`;
+            return;
+        }
+        this.currentNewsList = res.data || [];
+        if (this.currentNewsList.length === 0) {
+            wrap.innerHTML = `<div class="empty-box"><p>لا توجد أخبار أو تعاميم منشورة</p></div>`;
+            return;
+        }
+
+        wrap.innerHTML = this.currentNewsList.map((n, idx) => `
+            <div class="admin-row-card">
+                <div class="admin-row-info">
+                    <div class="admin-row-title">${n.pinned ? '📌 ' : ''}${this.esc(n.titleAr || n.fileName)}</div>
+                    <div class="admin-row-meta">
+                        <span class="badge ${n.category === 'announcement' ? 'badge-primary' : 'badge-gold'}">${n.category === 'announcement' ? 'خبر' : 'تعميم'}</span>
+                        <span>📅 ${this.esc(n.date)}</span>
+                        <span class="badge badge-muted">${this.esc(n.storageType)}</span>
+                    </div>
+                </div>
+                <div class="admin-row-actions">
+                    ${n.previewUrl ? `<button type="button" class="btn btn-secondary btn-sm nw-view" data-idx="${idx}" title="معاينة"><i data-lucide="eye"></i></button>` : ''}
+                    <button type="button" class="btn btn-secondary btn-sm nw-edit" data-idx="${idx}" title="تعديل"><i data-lucide="pencil"></i></button>
+                    <button type="button" class="btn btn-danger-soft btn-sm nw-del" data-idx="${idx}" title="حذف"><i data-lucide="trash-2"></i></button>
+                </div>
+            </div>
+        `).join('');
+
+        wrap.querySelectorAll('.nw-view').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const n = this.currentNewsList[Number(btn.dataset.idx)];
+                if (n && window.PreviewManager) {
+                    PreviewManager.open(n.previewUrl, n.downloadUrl, n.titleAr, n.fileType, n.fileName);
+                }
+            });
+        });
+
+        wrap.querySelectorAll('.nw-edit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const n = this.currentNewsList[Number(btn.dataset.idx)];
+                if (!n) return;
+                document.getElementById('news-edit-row').value = n.rowNumber;
+                document.getElementById('news-edit-fileid').value = n.fileId;
+                document.getElementById('news-category').value = n.category;
+                document.getElementById('news-title-ar').value = n.titleAr || '';
+                document.getElementById('news-title-en').value = n.titleEn || '';
+                document.getElementById('news-body-ar').value = n.bodyAr || '';
+                document.getElementById('news-body-en').value = n.bodyEn || '';
+                document.getElementById('news-pinned').checked = !!n.pinned;
+                document.getElementById('news-file-group').style.display = 'none';
+                document.getElementById('news-cancel-edit').style.display = 'inline-flex';
+                document.getElementById('news-form-title').innerHTML = '<i data-lucide="pencil"></i> تعديل المنشور';
+                document.getElementById('news-submit-btn').innerHTML = '<i data-lucide="save"></i> حفظ التعديلات';
+                if (window.lucide) lucide.createIcons();
+            });
+        });
+
+        wrap.querySelectorAll('.nw-del').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const n = this.currentNewsList[Number(btn.dataset.idx)];
+                if (!n || !confirm(`حذف "${n.titleAr || n.fileName}" نهائياً؟`)) return;
+                try {
+                    if (n.storageType === 'github' && n.githubAssetId) {
+                        await AdminApi.deleteFromGitHub(n.githubAssetId, { permission: 'news' });
+                    }
+                    const r = await AdminApi.callGas('delete_news_file', { rowNumber: n.rowNumber, fileId: n.fileId });
+                    if (r.success) {
+                        this.toast('تم حذف المنشور ومرفقه', 'success');
+                        this.loadNewsList();
+                        this.loadOverviewStats();
+                    } else {
+                        this.toast(r.error || 'فشل الحذف', 'error');
+                    }
+                } catch (err) {
+                    this.toast('تعذر الحذف: ' + err.message, 'error');
+                }
+            });
+        });
+
+        if (window.lucide) lucide.createIcons();
+    },
+
+    // =========================================================================
+    // TAB 5: SCHEDULE
+    // =========================================================================
+    bindScheduleTab() {
+        document.getElementById('sch-year').addEventListener('change', () => this.loadScheduleList());
+        document.getElementById('sch-term').addEventListener('change', () => this.loadScheduleList());
+        document.getElementById('sch-refresh-btn').addEventListener('click', () => this.loadScheduleList());
+        document.getElementById('sch-cancel-edit').addEventListener('click', () => this.resetScheduleForm());
+
+        document.getElementById('sch-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const res = await AdminApi.callGas('save_schedule_slot', {
+                id: document.getElementById('sch-edit-id').value,
+                year: document.getElementById('sch-year').value,
+                term: document.getElementById('sch-term').value,
+                dayId: document.getElementById('sch-day').value,
+                type: document.getElementById('sch-type').value,
+                time: document.getElementById('sch-time').value.trim(),
+                subjectAr: document.getElementById('sch-subject-ar').value.trim(),
+                subjectEn: document.getElementById('sch-subject-en').value.trim(),
+                room: document.getElementById('sch-room').value.trim()
+            });
+            if (res.success) {
+                this.toast('تم حفظ الحصة في الجدول', 'success');
+                this.resetScheduleForm();
+                this.loadScheduleList();
+            } else {
+                this.toast(res.error || 'فشل الحفظ', 'error');
+            }
+        });
+    },
+
+    resetScheduleForm() {
+        document.getElementById('sch-form').reset();
+        document.getElementById('sch-edit-id').value = '';
+        document.getElementById('sch-cancel-edit').style.display = 'none';
+        document.getElementById('sch-form-title').innerHTML = '<i data-lucide="calendar-plus"></i> إضافة / تعديل حصة';
+        if (window.lucide) lucide.createIcons();
+    },
+
+    async loadScheduleList() {
+        const yr = document.getElementById('sch-year').value;
+        const tm = document.getElementById('sch-term').value;
+        const wrap = document.getElementById('admin-schedule-list');
+        if (!yr || !tm) return;
+
+        wrap.innerHTML = `<p class="text-muted">جاري التحميل...</p>`;
+        const res = await AdminApi.callGas('get_admin_schedule', { year: yr, term: tm });
+        if (!res.success) {
+            wrap.innerHTML = `<div class="admin-error-box">${this.esc(res.error)}</div>`;
+            return;
+        }
+
+        const days = res.data?.days || [];
+        this.currentScheduleSlots = res.data?.slots || [];
+
+        if (days.length === 0) {
+            wrap.innerHTML = `<div class="empty-box"><p>لا توجد حصص مضافة لهذا الترم بعد</p></div>`;
+            return;
+        }
+
+        wrap.innerHTML = days.map(day => `
+            <div style="margin-bottom: 12px;">
+                <h4 style="color:var(--color-secondary);margin-bottom:8px;">📅 ${this.esc(day.nameAr)}</h4>
+                ${day.slots.map(s => `
+                    <div class="admin-row-card" style="margin-bottom:6px;">
+                        <div class="admin-row-info">
+                            <div class="admin-row-title">${this.esc(s.subjectAr)}</div>
+                            <div class="admin-row-meta">
+                                <span>🕒 ${this.esc(s.time)}</span>
+                                ${s.room ? `<span>📍 ${this.esc(s.room)}</span>` : ''}
+                                <span class="badge badge-muted">${s.type === 'lab' ? 'عملي' : s.type === 'exam' ? 'اختبار' : 'محاضرة'}</span>
+                            </div>
+                        </div>
+                        <div class="admin-row-actions">
+                            <button type="button" class="btn btn-secondary btn-sm sch-edit" data-id="${this.esc(s.id)}"><i data-lucide="pencil"></i></button>
+                            <button type="button" class="btn btn-danger-soft btn-sm sch-del" data-id="${this.esc(s.id)}"><i data-lucide="trash-2"></i></button>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `).join('');
+
+        wrap.querySelectorAll('.sch-edit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const s = this.currentScheduleSlots.find(x => x.id === btn.dataset.id);
+                if (!s) return;
+                document.getElementById('sch-edit-id').value = s.id;
+                document.getElementById('sch-day').value = s.dayId;
+                document.getElementById('sch-type').value = s.type;
+                document.getElementById('sch-time').value = s.time;
+                document.getElementById('sch-subject-ar').value = s.subjectAr;
+                document.getElementById('sch-subject-en').value = s.subjectEn;
+                document.getElementById('sch-room').value = s.room;
+                document.getElementById('sch-cancel-edit').style.display = 'inline-flex';
+                document.getElementById('sch-form-title').innerHTML = '<i data-lucide="pencil"></i> تعديل الحصة';
+                if (window.lucide) lucide.createIcons();
+            });
+        });
+
+        wrap.querySelectorAll('.sch-del').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (!confirm('حذف هذه الحصة من الجدول؟')) return;
+                const r = await AdminApi.callGas('delete_schedule_slot', { id: btn.dataset.id });
+                if (r.success) { this.toast('تم الحذف', 'success'); this.loadScheduleList(); }
+                else this.toast(r.error || 'فشل الحذف', 'error');
+            });
+        });
+
+        if (window.lucide) lucide.createIcons();
+    },
+
+    // =========================================================================
+    // TAB 6: SUPER ADMIN (ADMINS, AUDIT LOG, SITE SETTINGS)
+    // =========================================================================
+    bindSuperTab() {
+        document.querySelectorAll('.super-subtab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.subtab;
+                document.querySelectorAll('.super-subtab').forEach(b => b.classList.toggle('active', b === btn));
+                document.querySelectorAll('.super-subpanel').forEach(p => {
+                    p.style.display = p.id === `subtab-${target}` ? 'block' : 'none';
+                });
+                if (target === 'audit') this.loadAuditLog();
+                if (target === 'admins') this.loadAdminsList();
+                if (target === 'settings') this.loadSiteSettingsForm();
+            });
+        });
+
+        const roleSel = document.getElementById('adm-role');
+        const scopesWrap = document.getElementById('adm-scopes-wrap');
+        roleSel.addEventListener('change', () => {
+            scopesWrap.style.display = roleSel.value === 'super_admin' ? 'none' : 'block';
+        });
+
+        const yearAll = document.getElementById('adm-year-all');
+        const yearOthers = Array.from(document.querySelectorAll('input[name="adm-year"]:not(#adm-year-all)'));
+        yearAll.addEventListener('change', () => {
+            if (yearAll.checked) yearOthers.forEach(c => { c.checked = false; });
+        });
+        yearOthers.forEach(c => {
+            c.addEventListener('change', () => {
+                if (c.checked) yearAll.checked = false;
+                if (!yearAll.checked && !yearOthers.some(x => x.checked)) yearAll.checked = true;
+            });
+        });
+
+        document.getElementById('adm-cancel-edit').addEventListener('click', () => this.resetAdminForm());
+        document.getElementById('adm-refresh-btn').addEventListener('click', () => this.loadAdminsList());
+        document.getElementById('audit-refresh-btn').addEventListener('click', () => this.loadAuditLog());
+
+        document.getElementById('adm-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const editId = document.getElementById('adm-edit-id').value;
+            const role = document.getElementById('adm-role').value;
+            const perms = Array.from(document.querySelectorAll('input[name="adm-perm"]:checked')).map(c => c.value);
+            const years = Array.from(document.querySelectorAll('input[name="adm-year"]:checked')).map(c => c.value);
+            const password = document.getElementById('adm-password').value;
+
+            if (!editId && password.length < 6) {
+                this.toast('كلمة المرور يجب أن تكون 6 أحرف فأكثر', 'error');
+                return;
+            }
+
+            const payload = {
+                displayName: document.getElementById('adm-display-name').value.trim(),
+                username: document.getElementById('adm-username').value.trim(),
+                role,
+                status: document.getElementById('adm-status').value,
+                permissions: perms,
+                allowedYears: years.length ? years : ['all']
+            };
+
+            let res;
+            if (editId) {
+                payload.id = editId;
+                if (password) payload.newPassword = password;
+                res = await AdminApi.callGas('update_admin', payload);
+            } else {
+                payload.password = password;
+                res = await AdminApi.callGas('create_admin', payload);
+            }
+
+            if (res.success) {
+                this.toast(editId ? 'تم تحديث بيانات المشرف' : 'تم إنشاء حساب المشرف', 'success');
+                this.resetAdminForm();
+                this.loadAdminsList();
+            } else {
+                this.toast(res.error || 'فشل الحفظ', 'error');
+            }
+        });
+
+        document.getElementById('settings-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const res = await AdminApi.callGas('update_site_settings', {
+                settings: {
+                    whatsapp: document.getElementById('set-whatsapp').value.trim(),
+                    telegram: document.getElementById('set-telegram').value.trim(),
+                    instagram: document.getElementById('set-instagram').value.trim(),
+                    github: document.getElementById('set-github').value.trim(),
+                    bannerActive: document.getElementById('set-banner-active').checked ? 'true' : 'false',
+                    bannerAr: document.getElementById('set-banner-ar').value.trim(),
+                    bannerEn: document.getElementById('set-banner-en').value.trim()
+                }
+            });
+            if (res.success) {
+                this.toast('تم حفظ إعدادات الموقع', 'success');
+            } else {
+                this.toast(res.error || 'فشل الحفظ', 'error');
+            }
+        });
+    },
+
+    resetAdminForm() {
+        document.getElementById('adm-form').reset();
+        document.getElementById('adm-edit-id').value = '';
+        document.getElementById('adm-username').disabled = false;
+        document.getElementById('adm-scopes-wrap').style.display = 'block';
+        document.getElementById('adm-pass-label').textContent = 'كلمة المرور (6 أحرف فأكثر)';
+        document.getElementById('adm-cancel-edit').style.display = 'none';
+        document.getElementById('adm-form-title').innerHTML = '<i data-lucide="user-plus"></i> إضافة / تعديل مشرف';
+        if (window.lucide) lucide.createIcons();
+    },
+
+    async loadAdminsList() {
+        if (!this.hasPerm('super_admin')) return;
+        const wrap = document.getElementById('admins-list-wrap');
+        wrap.innerHTML = `<p class="text-muted">جاري التحميل...</p>`;
+
+        const res = await AdminApi.callGas('list_admins');
+        if (!res.success) {
+            wrap.innerHTML = `<div class="admin-error-box">${this.esc(res.error)}</div>`;
+            return;
+        }
+        this.currentAdminsList = res.data || [];
+
+        wrap.innerHTML = this.currentAdminsList.map(a => {
+            const yearsLabel = a.role === 'super_admin' || (a.allowedYears || []).includes('all')
+                ? 'جميع السنوات'
+                : (a.allowedYears || []).map(y => this.formatYear(y)).join('، ');
+            const permsLabel = a.role === 'super_admin'
+                ? 'صلاحية كاملة'
+                : (a.permissions || []).map(p => this.PERM_LABELS[p] || p).join(' • ') || 'بدون صلاحيات';
+
+            return `
+                <div class="admin-row-card">
+                    <div class="admin-row-info">
+                        <div class="admin-row-title">
+                            ${a.role === 'super_admin' ? '👑' : '🛡️'} ${this.esc(a.displayName)}
+                            <span style="font-size:0.8rem;color:var(--color-text-muted);font-weight:400;">(@${this.esc(a.username)})</span>
+                        </div>
+                        <div class="admin-row-meta">
+                            <span class="badge ${a.status === 'active' ? 'badge-accent' : 'badge-danger'}">${a.status === 'active' ? 'نشط' : 'معطّل'}</span>
+                            <span>📅 ${this.esc(yearsLabel)}</span>
+                            <span>🔑 ${this.esc(permsLabel)}</span>
+                        </div>
+                    </div>
+                    <div class="admin-row-actions">
+                        <button type="button" class="btn btn-secondary btn-sm adm-edit" data-id="${this.esc(a.id)}"><i data-lucide="pencil"></i></button>
+                        ${a.id !== this.admin.id ? `<button type="button" class="btn btn-danger-soft btn-sm adm-del" data-id="${this.esc(a.id)}" data-name="${this.esc(a.displayName)}"><i data-lucide="trash-2"></i></button>` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        wrap.querySelectorAll('.adm-edit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const a = this.currentAdminsList.find(x => x.id === btn.dataset.id);
+                if (!a) return;
+                document.getElementById('adm-edit-id').value = a.id;
+                document.getElementById('adm-display-name').value = a.displayName;
+                document.getElementById('adm-username').value = a.username;
+                document.getElementById('adm-username').disabled = true;
+                document.getElementById('adm-password').value = '';
+                document.getElementById('adm-pass-label').textContent = 'كلمة مرور جديدة (اتركه فارغاً للإبقاء على الحالية)';
+                document.getElementById('adm-role').value = a.role;
+                document.getElementById('adm-status').value = a.status;
+                document.getElementById('adm-scopes-wrap').style.display = a.role === 'super_admin' ? 'none' : 'block';
+
+                document.querySelectorAll('input[name="adm-perm"]').forEach(c => {
+                    c.checked = (a.permissions || []).includes(c.value);
+                });
+                const years = a.allowedYears || ['all'];
+                document.querySelectorAll('input[name="adm-year"]').forEach(c => {
+                    c.checked = years.includes(c.value);
+                });
+
+                document.getElementById('adm-cancel-edit').style.display = 'inline-flex';
+                document.getElementById('adm-form-title').innerHTML = '<i data-lucide="pencil"></i> تعديل المشرف';
+                if (window.lucide) lucide.createIcons();
+            });
+        });
+
+        wrap.querySelectorAll('.adm-del').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (!confirm(`حذف حساب المشرف "${btn.dataset.name}" نهائياً؟`)) return;
+                const r = await AdminApi.callGas('delete_admin', { id: btn.dataset.id });
+                if (r.success) { this.toast('تم حذف المشرف', 'success'); this.loadAdminsList(); }
+                else this.toast(r.error || 'تعذر الحذف', 'error');
+            });
+        });
+
+        if (window.lucide) lucide.createIcons();
+    },
+
+    async loadAuditLog() {
+        const wrap = document.getElementById('audit-log-wrap');
+        wrap.innerHTML = `<p class="text-muted">جاري تحميل السجل...</p>`;
+        const res = await AdminApi.callGas('get_audit_log', { limit: 100 });
+        if (!res.success) {
+            wrap.innerHTML = `<div class="admin-error-box">${this.esc(res.error)}</div>`;
+            return;
+        }
+        const logs = res.data || [];
+        if (logs.length === 0) {
+            wrap.innerHTML = `<div class="empty-box"><p>لا توجد عمليات مسجلة بعد</p></div>`;
+            return;
+        }
+        wrap.innerHTML = logs.map(l => `
+            <div class="admin-row-card">
+                <div class="admin-row-info">
+                    <div class="admin-row-title">${this.esc(l.action)} — ${this.esc(l.target)}</div>
+                    <div class="admin-row-meta">
+                        <span>👤 ${this.esc(l.displayName || l.username)}</span>
+                        <span>🕒 ${this.esc(l.timestamp)}</span>
+                        ${l.details ? `<span>ℹ️ ${this.esc(l.details)}</span>` : ''}
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    },
+
+    async loadSiteSettingsForm() {
+        try {
+            const res = await fetch(`${APP_CONFIG.API_URL}?action=siteConfig&t=${Date.now()}`);
+            const json = await res.json();
+            if (json.success && json.data) {
+                const s = json.data;
+                document.getElementById('set-whatsapp').value = s.whatsapp || '';
+                document.getElementById('set-telegram').value = s.telegram || '';
+                document.getElementById('set-instagram').value = s.instagram || '';
+                document.getElementById('set-github').value = s.github || '';
+                document.getElementById('set-banner-active').checked = s.bannerActive === 'true';
+                document.getElementById('set-banner-ar').value = s.bannerAr || '';
+                document.getElementById('set-banner-en').value = s.bannerEn || '';
+            }
+        } catch {}
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    AdminApp.init();
+});

@@ -4,11 +4,13 @@
     "materials": "Materials",
     "news": "News",
     "announcements": "Announcements",
-    "services": "Our Services",
+    "services": "Services",
     "schedule": "Schedule",
     "favorites": "Favorites",
     "archive": "Archive",
-    "about": "About Us"
+    "about": "About",
+    "more": "More",
+    "admin": "Admin Panel"
   },
   "hero": {
     "title": "IT Batch Portal",
@@ -30,7 +32,8 @@
   "files": {
     "title": "Files",
     "search_placeholder": "Search files...",
-    "no_results": "No results found"
+    "no_results": "No results found",
+    "back": "Back"
   },
   "news": {
     "title": "News"
@@ -53,7 +56,7 @@
     "why_title": "Why we built it?",
     "why_desc": "We all suffered as students from the 'digital chaos' in WhatsApp and Telegram groups, where lectures and files get lost under thousands of messages. We wanted to create one organized, fast, and elegant place that gathers everything an academic student needs.",
     "how_title": "How we developed it?",
-    "how_desc": "The Dash Code team used the latest cloud technologies (Serverless). We relied on Google Drive as file storage, Apps Script as a backend, and Netlify for frontend hosting. This made the site operate at zero cost and lightning speed!",
+    "how_desc": "The Dash Code team used serverless technologies with GitHub Releases, Google Apps Script, and Vercel so the portal runs at zero cost with high speed.",
     "team_title": "Our Team",
     "team_subtitle": "The minds that stayed up late to bring this platform to light",
     "role_lead": "Team Lead & Frontend Developer",
@@ -67,8 +70,8 @@
     "archive_desc": "Browse and download lectures, summaries, and past exams with ease.",
     "schedule_title": "Interactive Schedule",
     "schedule_desc": "Follow your weekly study schedule in an organized, clear, and eye-friendly way.",
-    "news_title": "News & Announcements",
-    "news_desc": "Stay updated with the latest academic news and announcements.",
+    "news_title": "News & Circulars",
+    "news_desc": "Stay updated with the latest academic news and circulars.",
     "announcements_title": "Notice Board",
     "announcements_desc": "Important and pinned announcements from the batch management in one place so you don't miss a thing."
   },
@@ -89,7 +92,8 @@
     "pinned": "Pinned",
     "back_to_categories": "Back to Categories",
     "search": "Search",
-    "close": "Close"
+    "close": "Close",
+    "open_external": "Open in New Tab"
   },
   "toast": {
     "added_fav": "Added to favorites",
@@ -97,10 +101,10 @@
     "downloading": "Downloading...",
     "download_error": "Download link not available",
     "copied": "Copied successfully"
-},
-"favorites": {
+  },
+  "favorites": {
     "empty_title": "Your favorites are empty",
     "empty_desc": "You haven't added any files to favorites yet.",
     "browse": "Browse Materials"
-}
+  }
 }

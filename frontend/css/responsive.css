@@ -1,25 +1,36 @@
 /* ==========================================================================
-   Responsive Design (Mobile First Adjustments)
+   Responsive Design, Mobile Drawer, Bottom Nav & Site Banner
    ========================================================================== */
 
-/* إخفاء زر القائمة الجانبية في شاشات الكمبيوتر */
-.mobile-only {
-    display: none;
+.mobile-only { display: none; }
+
+/* شريط التنبيه العلوي القابل للتخصيص من لوحة المسؤول الرئيسي */
+.site-notice-banner {
+    background: linear-gradient(90deg, rgba(30, 64, 175, 0.92), rgba(14, 165, 233, 0.88));
+    color: #fff;
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 8px var(--space-4);
+    text-align: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
 }
 
-/* إخفاء القائمة الجانبية والخلفية المعتمة افتراضياً */
+/* القائمة الجانبية للهواتف */
 .mobile-menu-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(2, 6, 23, 0.58);
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
     z-index: 998;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.28s ease;
 }
-
 .mobile-menu-overlay.active {
     opacity: 1;
     pointer-events: auto;
@@ -29,26 +40,25 @@
     position: fixed;
     top: 0;
     bottom: 0;
-    width: 280px;
+    width: min(300px, 84vw);
     background: var(--color-surface);
     z-index: 999;
     display: flex;
     flex-direction: column;
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1);
     box-shadow: var(--shadow-lg);
+    touch-action: pan-y;
 }
-
-/* اتجاه القائمة حسب اللغة */
 [dir="rtl"] .mobile-menu-drawer {
     right: 0;
     transform: translateX(100%);
+    border-left: 1px solid var(--color-border);
 }
 [dir="ltr"] .mobile-menu-drawer {
     left: 0;
     transform: translateX(-100%);
+    border-right: 1px solid var(--color-border);
 }
-
-/* ظهور القائمة */
 .mobile-menu-drawer.active {
     transform: translateX(0);
 }
@@ -64,51 +74,120 @@
 .mobile-nav {
     display: flex;
     flex-direction: column;
-    padding: var(--space-4);
-    gap: var(--space-2);
+    padding: var(--space-3);
+    gap: 6px;
     overflow-y: auto;
+    flex: 1;
 }
 
 .mobile-nav-link {
-    display: block;
-    padding: var(--space-3);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 var(--space-4);
     font-weight: 600;
     color: var(--color-text-muted);
     border-radius: var(--radius-md);
     transition: all var(--transition-fast);
 }
-
+.mobile-nav-link svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
 .mobile-nav-link:hover,
 .mobile-nav-link.active {
-    background: rgba(14, 165, 233, 0.1);
-    color: var(--color-primary);
+    background: rgba(56, 189, 248, 0.12);
+    color: var(--color-secondary);
 }
 
-/* ==========================================================================
-   Media Queries (Mobile & Tablet)
-   ========================================================================== */
+.mobile-drawer-footer {
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--color-border);
+    font-size: 0.85rem;
+}
+
+/* شريط التنقل السفلي السريع للجوال */
+.mobile-bottom-nav {
+    display: none;
+}
+
+@media (max-width: 960px) {
+    .main-nav { gap: var(--space-4); }
+}
+
 @media (max-width: 768px) {
-    /* إخفاء القائمة العلوية وإظهار زر القائمة الجانبية */
-    .main-nav { 
-        display: none; 
+    .main-nav { display: none; }
+    .mobile-only { display: flex; }
+
+    body {
+        padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 12px);
     }
-    .mobile-only { 
-        display: flex; 
+
+    .header-actions { gap: var(--space-2); }
+    .site-header { height: 64px; }
+    .logo { font-size: 1.08rem; }
+
+    .hero { padding: var(--space-8) 0; }
+    .hero h1 { font-size: 1.85rem; }
+    .hero p { font-size: 0.98rem; }
+    .hero-buttons { width: 100%; }
+    .hero-buttons .btn { flex: 1; min-width: 140px; }
+
+    .section-title { font-size: 1.4rem; }
+    .grid-4, .grid-3 { grid-template-columns: 1fr; gap: var(--space-3); }
+
+    .toast-container {
+        width: calc(100% - 24px);
+        left: 12px !important;
+        right: 12px !important;
+        bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 12px);
     }
-    
-    .header-actions { 
-        gap: var(--space-2); 
+
+    /* شريط التنقل السفلي الثابت */
+    .mobile-bottom-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 90;
+        height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: rgba(15, 23, 42, 0.92);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-top: 1px solid var(--color-border);
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        align-items: center;
     }
-    
-    .hero h1 { font-size: 2rem; }
-    .hero p { font-size: 1rem; }
-    
-    .grid-4, .grid-3 { grid-template-columns: 1fr; }
-    
-    .toast-container { width: calc(100% - 48px); }
-    
-    /* تعديل مساحة القائمة الجانبية للشاشات الصغيرة جداً */
-    @media (max-width: 350px) {
-        .mobile-menu-drawer { width: 100%; }
+
+    .bottom-nav-link {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        height: 100%;
+        color: var(--color-text-muted);
+        font-size: 0.72rem;
+        font-weight: 600;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        font-family: inherit;
+        padding: 4px 2px;
+        transition: color 0.18s ease, transform 0.15s ease;
+    }
+    .bottom-nav-link svg {
+        width: 20px;
+        height: 20px;
+    }
+    .bottom-nav-link:active {
+        transform: scale(0.92);
+    }
+    .bottom-nav-link.active {
+        color: var(--color-secondary);
     }
 }

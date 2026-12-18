@@ -3,14 +3,13 @@
  * ⭐️ النسخة النهائية: تدعم المفاتيح المتداخلة مثل "nav.home"
  */
 const I18n = {
-    currentLang: 'en', // ⭐️ اللغة الافتراضية: الإنجليزية
+    currentLang: 'ar', // اللغة الافتراضية متوافقة مع config.js
     translations: {},
     translationsCache: {},
     isLoaded: false,
 
     async init() {
-        // 1. تحديد اللغة المحفوظة أو الإنجليزية كافتراضي
-        this.currentLang = localStorage.getItem('itp_lang') || 'en';
+        this.currentLang = localStorage.getItem('itp_lang') || (window.APP_CONFIG && APP_CONFIG.DEFAULT_LANG) || 'ar';
         
         // 2. تحديث اتجاه الصفحة وكلاساتها
         this.applyDirection();

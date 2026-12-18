@@ -20,6 +20,9 @@ var CONFIG = {
   AUDIT_SHEET: 'AuditLog',            // سجل النشاط الإداري
   SCHEDULE_SHEET: 'Schedule',         // الجداول الدراسية
   SETTINGS_SHEET: 'SiteSettings',     // إعدادات الموقع العامة
+  NEWS_LIKES_SHEET: 'NewsLikes',      // إعجابات الأخبار
+  NEWS_COMMENTS_SHEET: 'NewsComments',// تعليقات الأخبار
+  PORTAL_VERSION: '2.0',
 
   // 3. إعدادات النظام
   CATEGORY_COL: 6,
@@ -31,5 +34,5 @@ var CONFIG = {
   ALL_YEARS: ['year-1', 'year-2', 'year-3', 'year-4'],
 
   // 4. أنواع الملفات المدعومة
-  SUPPORTED_TYPES: ['photo', 'document', 'text']
+  SUPPORTED_TYPES: ['photo', 'video', 'audio', 'document', 'text', 'external']
 };

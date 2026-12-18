@@ -68,32 +68,49 @@ const Ui = {
         if (!container) return;
 
         container.innerHTML = '';
+        const list = Array.isArray(yearsData) && yearsData.length > 0 ? yearsData : [
+            { id: 'year-1', nameAr: 'السنة الأولى', nameEn: 'Year 1' },
+            { id: 'year-2', nameAr: 'السنة الثانية', nameEn: 'Year 2' },
+            { id: 'year-3', nameAr: 'السنة الثالثة', nameEn: 'Year 3' },
+            { id: 'year-4', nameAr: 'السنة الرابعة', nameEn: 'Year 4' }
+        ];
+
+        const icons = ['graduation-cap', 'cpu', 'code-2', 'rocket'];
+        const accents = ['#3B82F6', '#0EA5E9', '#10B981', '#F59E0B'];
+        const isAr = !window.I18n || I18n.currentLang === 'ar';
         const fragment = document.createDocumentFragment();
 
-        const card = this.el('div', 'card card-hover year-card');
+        list.forEach((year, idx) => {
+            const card = this.el('div', 'card card-hover year-card fade-up');
+            card.style.cursor = 'pointer';
+            const color = accents[idx % accents.length];
+            const icon = icons[idx % icons.length];
+            const title = isAr ? (year.nameAr || year.id) : (year.nameEn || year.id);
 
-        card.innerHTML = `
-            <div class="year-icon">
-                <i data-lucide="archive"></i>
-            </div>
-            <h3>${I18n.currentLang === 'ar' ? 'الأرشيف' : 'Archive'}</h3>
-            <div class="year-stats" style="margin-bottom:var(--space-4);color:var(--color-text-muted);">
-                <span>${I18n.currentLang === 'ar' ? 'اضغط للاستعراض' : 'Click to view'}</span>
-            </div>
-            <button class="btn btn-secondary" style="width:100%;margin-top:auto;">
-                ${I18n.currentLang === 'ar' ? 'الدخول للارشيف' : 'Enter Archive'}
-                <i data-lucide="${I18n.currentLang === 'ar' ? 'arrow-left' : 'arrow-right'}"></i>
-            </button>
-        `;
+            card.innerHTML = `
+                <div class="year-icon" style="background: ${color}1a; color: ${color};">
+                    <i data-lucide="${icon}"></i>
+                </div>
+                <h3>${this.escapeAttr(title)}</h3>
+                <div class="year-stats" style="margin-bottom:var(--space-4);color:var(--color-text-muted);">
+                    <span>${isAr ? 'مواد الترم الأول والثاني' : 'Term 1 & Term 2'}</span>
+                </div>
+                <button class="btn btn-secondary" style="width:100%;margin-top:auto;">
+                    ${isAr ? 'دخول السنة' : 'Open Year'}
+                    <i data-lucide="${isAr ? 'arrow-left' : 'arrow-right'}"></i>
+                </button>
+            `;
 
-        card.addEventListener('click', () => {
-            if (window.SpaRouter) SpaRouter.navigate('materials.html');
-            else window.location.href = 'materials.html';
+            card.addEventListener('click', () => {
+                const target = `materials.html?year=${encodeURIComponent(year.id)}`;
+                if (window.SpaRouter) SpaRouter.navigate(target);
+                else window.location.href = target;
+            });
+
+            fragment.appendChild(card);
         });
 
-        fragment.appendChild(card);
         container.appendChild(fragment);
-
         if (window.lucide) lucide.createIcons();
     },
 
@@ -422,22 +439,37 @@ const Ui = {
         const fragment = document.createDocumentFragment();
 
         topNews.forEach(news => {
+            const isAr = !window.I18n || I18n.currentLang === 'ar';
             const isPinned = news.pinned ? `<span class="badge badge-gold"><i data-lucide="pin" style="width:12px;height:12px;"></i> ${I18n.t('common.pinned')}</span>` : '';
+            const title = isAr ? (news.titleAr || news.titleEn) : (news.titleEn || news.titleAr);
+            const body = isAr ? (news.bodyAr || news.bodyEn) : (news.bodyEn || news.bodyAr);
 
             const card = this.el('div', 'card card-hover');
+            card.style.cursor = 'pointer';
+            card.style.display = 'flex';
+            card.style.flexDirection = 'column';
             card.innerHTML = `
-                <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
-                    ${isPinned}
-                    <span style="font-size:0.85rem;color:var(--color-text-muted);">${news.date || ''}</span>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <div>${isPinned}</div>
+                    <span style="font-size:0.82rem;color:var(--color-text-muted);">${this.escapeAttr(news.date || '')}</span>
                 </div>
-                <h3 style="margin-bottom:8px;">${I18n.currentLang === 'ar' ? news.titleAr : news.titleEn}</h3>
-                <p style="color:var(--color-text-muted);font-size:0.95rem;margin-bottom:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
-                    ${I18n.currentLang === 'ar' ? news.bodyAr : news.bodyEn}
+                <h3 style="margin-bottom:8px;font-size:1.05rem;">${this.escapeAttr(title || '')}</h3>
+                <p style="color:var(--color-text-muted);font-size:0.9rem;margin-bottom:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.6;">
+                    ${this.escapeAttr(body || '')}
                 </p>
-                <a href="news.html" class="nav-link" style="color:var(--color-primary);font-size:0.9rem;">
-                    ${I18n.currentLang === 'ar' ? 'اقرأ المزيد ←' : 'Read More →'}
-                </a>
+                <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--color-border);font-size:0.84rem;color:var(--color-text-muted);">
+                    <div style="display:flex;gap:12px;">
+                        <span>❤️ ${news.likesCount || 0}</span>
+                        <span>💬 ${news.commentsCount || 0}</span>
+                    </div>
+                    <span style="color:var(--color-primary);font-weight:700;">${isAr ? 'اقرأ الخبر ←' : 'Read →'}</span>
+                </div>
             `;
+            card.addEventListener('click', () => {
+                const target = `news.html?id=${encodeURIComponent(news.id)}`;
+                if (window.SpaRouter) SpaRouter.navigate(target);
+                else window.location.href = target;
+            });
             fragment.appendChild(card);
         });
 

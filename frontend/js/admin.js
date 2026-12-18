@@ -478,6 +478,145 @@ const AdminApp = {
             this.renderUploadQueue();
         });
         document.getElementById('up-start-btn').addEventListener('click', () => this.startUploadQueue());
+
+        // التبديل بين طرق الإضافة الثلاث (رفع مباشر / استيراد من Release / رابط خارجي)
+        const sourceTabs = document.getElementById('up-source-tabs');
+        const panelUpload = document.getElementById('up-panel-upload');
+        const panelRelease = document.getElementById('up-panel-release');
+        const panelExternal = document.getElementById('up-panel-external');
+        if (sourceTabs) {
+            sourceTabs.addEventListener('click', (e) => {
+                const btn = e.target.closest('.source-mode-btn');
+                if (!btn) return;
+                const mode = btn.dataset.mode;
+                sourceTabs.querySelectorAll('.source-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+                panelUpload.style.display = mode === 'upload' ? 'block' : 'none';
+                panelRelease.style.display = mode === 'release' ? 'block' : 'none';
+                panelExternal.style.display = mode === 'external' ? 'block' : 'none';
+            });
+        }
+
+        // استيراد من GitHub Release (>95MB حتى 2GB)
+        let loadedAssets = [];
+        const loadAssetsBtn = document.getElementById('up-load-assets-btn');
+        const releaseSel = document.getElementById('up-release-select');
+        const releaseNameInp = document.getElementById('up-release-name');
+        const importReleaseBtn = document.getElementById('up-import-release-btn');
+
+        if (loadAssetsBtn && releaseSel) {
+            loadAssetsBtn.addEventListener('click', async () => {
+                loadAssetsBtn.disabled = true;
+                releaseSel.innerHTML = '<option value="">جاري جلب الملفات من GitHub...</option>';
+                try {
+                    loadedAssets = await AdminApi.listGitHubAssets({ permission: 'upload', year: yr.value });
+                    if (loadedAssets.length === 0) {
+                        releaseSel.innerHTML = '<option value="">لا توجد ملفات في Release v1 حالياً</option>';
+                    } else {
+                        releaseSel.innerHTML = '<option value="">— اختر ملفاً للاستيراد —</option>' +
+                            loadedAssets.map(a => `<option value="${this.esc(a.id)}">${this.esc(a.name)} (${this.formatSize(a.size)})</option>`).join('');
+                    }
+                } catch (err) {
+                    releaseSel.innerHTML = '<option value="">تعذر الجلب</option>';
+                    this.toast(err.message || 'تعذر جلب ملفات Release', 'error');
+                } finally {
+                    loadAssetsBtn.disabled = false;
+                }
+            });
+
+            releaseSel.addEventListener('change', () => {
+                const found = loadedAssets.find(a => a.id === releaseSel.value);
+                if (found && releaseNameInp) {
+                    releaseNameInp.value = found.name.replace(/^\d{10,14}_/, '');
+                }
+            });
+
+            importReleaseBtn.addEventListener('click', async () => {
+                if (!yr.value || !tm.value || !sb.value || !ty.value || !ct.value) {
+                    this.toast('حدد المسار كاملاً (السنة إلى الفئة) أولاً', 'error');
+                    return;
+                }
+                const asset = loadedAssets.find(a => a.id === releaseSel.value);
+                if (!asset) {
+                    this.toast('اختر ملفاً من القائمة أولاً', 'error');
+                    return;
+                }
+                const customName = (releaseNameInp.value || asset.name).trim();
+                const ext = (customName.includes('.') ? customName.split('.').pop() : 'FILE').toUpperCase();
+                importReleaseBtn.disabled = true;
+                try {
+                    const saveRes = await AdminApi.callGas('save_academic_file', {
+                        fileId: asset.id,
+                        fileName: customName,
+                        fileType: this.detectFileType({ name: customName, type: '' }),
+                        fileSize: asset.size,
+                        fileFormat: ext,
+                        storageType: 'github',
+                        github_asset_id: asset.id,
+                        year: yr.value,
+                        term: tm.value,
+                        subject: sb.value,
+                        type: ty.value,
+                        category: ct.value
+                    });
+                    if (!saveRes.success) throw new Error(saveRes.error || 'فشل الحفظ');
+                    this.toast('تم ربط وحفظ الملف الكبير بنجاح!', 'success');
+                    this.loadOverviewStats();
+                } catch (err) {
+                    this.toast(err.message, 'error');
+                } finally {
+                    importReleaseBtn.disabled = false;
+                }
+            });
+        }
+
+        // إضافة رابط خارجي (YouTube / Google Drive / URL)
+        const extForm = document.getElementById('up-external-form');
+        if (extForm) {
+            extForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!yr.value || !tm.value || !sb.value || !ty.value || !ct.value) {
+                    this.toast('حدد المسار كاملاً (السنة إلى الفئة) أولاً', 'error');
+                    return;
+                }
+                const extName = document.getElementById('up-ext-name').value.trim();
+                const extUrl = document.getElementById('up-ext-url').value.trim();
+                const extType = document.getElementById('up-ext-type').value;
+                const submitBtn = extForm.querySelector('button[type="submit"]');
+                submitBtn.disabled = true;
+                try {
+                    const saveRes = await AdminApi.callGas('save_academic_file', {
+                        fileName: extName,
+                        fileType: extType,
+                        fileSize: 0,
+                        fileFormat: 'LINK',
+                        storageType: 'external',
+                        externalUrl: extUrl,
+                        year: yr.value,
+                        term: tm.value,
+                        subject: sb.value,
+                        type: ty.value,
+                        category: ct.value
+                    });
+                    if (!saveRes.success) throw new Error(saveRes.error || 'فشل الحفظ');
+                    extForm.reset();
+                    this.toast('تم حفظ الرابط في الأرشيف بنجاح', 'success');
+                    this.loadOverviewStats();
+                } catch (err) {
+                    this.toast(err.message, 'error');
+                } finally {
+                    submitBtn.disabled = false;
+                }
+            });
+        }
+    },
+
+    detectFileType(file) {
+        const mime = String(file?.type || '').toLowerCase();
+        const name = String(file?.name || '').toLowerCase();
+        if (mime.startsWith('image/') || /\.(jpg|jpeg|png|gif|webp|svg|bmp|ico)$/i.test(name)) return 'photo';
+        if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv|avi|ogv|3gp|flv)$/i.test(name)) return 'video';
+        if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(name)) return 'audio';
+        return 'document';
     },
 
     enqueueFiles(files) {
@@ -565,6 +704,23 @@ const AdminApp = {
             return;
         }
 
+        const pendingNames = this.uploadQueue
+            .filter(item => item.status !== 'done')
+            .map(item => (item.customName || item.file.name).trim());
+
+        if (pendingNames.length > 0) {
+            try {
+                const dupRes = await AdminApi.callGas('check_duplicate_file', {
+                    year: yr, term: tm, subject: sb, type: ty, category: ct, fileNames: pendingNames
+                });
+                const dups = dupRes?.data?.duplicates || [];
+                if (dups.length > 0) {
+                    const proceed = confirm(`تنبيه: توجد ملفات بنفس الاسم مسبقاً في هذه الفئة:\n• ${dups.join('\n• ')}\n\nهل تريد الاستمرار برفعها على أي حال؟`);
+                    if (!proceed) return;
+                }
+            } catch {}
+        }
+
         const startBtn = document.getElementById('up-start-btn');
         startBtn.disabled = true;
         let successCount = 0;
@@ -590,13 +746,13 @@ const AdminApp = {
                 );
 
                 const finalName = (item.customName || item.file.name).trim();
-                const ext = (item.file.name.includes('.') ? item.file.name.split('.').pop() : 'FILE').toUpperCase();
-                const isImg = item.file.type && item.file.type.startsWith('image/');
+                const ext = (finalName.includes('.') ? finalName.split('.').pop() : (item.file.name.includes('.') ? item.file.name.split('.').pop() : 'FILE')).toUpperCase();
+                const detectedType = this.detectFileType({ name: finalName, type: item.file.type });
 
                 const saveRes = await AdminApi.callGas('save_academic_file', {
                     fileId: uploadRes.assetId,
                     fileName: finalName,
-                    fileType: isImg ? 'photo' : 'document',
+                    fileType: detectedType,
                     fileSize: item.file.size,
                     fileFormat: ext,
                     storageType: 'github',
@@ -1041,6 +1197,15 @@ const AdminApp = {
         document.getElementById('news-refresh-btn').addEventListener('click', () => this.loadNewsList());
         document.getElementById('news-cancel-edit').addEventListener('click', () => this.resetNewsForm());
 
+        const catSel = document.getElementById('news-category');
+        const allowRow = document.getElementById('news-allow-comments-row');
+        const syncCommentsRow = () => {
+            if (!catSel || !allowRow) return;
+            allowRow.style.display = catSel.value === 'announcement' ? 'flex' : 'none';
+        };
+        if (catSel) catSel.addEventListener('change', syncCommentsRow);
+        syncCommentsRow();
+
         document.getElementById('news-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('news-submit-btn');
@@ -1049,14 +1214,23 @@ const AdminApp = {
             try {
                 const editRow = document.getElementById('news-edit-row').value;
                 const editFileId = document.getElementById('news-edit-fileid').value;
+                const catVal = document.getElementById('news-category').value;
+                const extUrl = (document.getElementById('news-external-url')?.value || '').trim();
+
                 const payload = {
-                    category: document.getElementById('news-category').value,
+                    category: catVal,
                     titleAr: document.getElementById('news-title-ar').value.trim(),
                     titleEn: document.getElementById('news-title-en').value.trim(),
                     bodyAr: document.getElementById('news-body-ar').value.trim(),
                     bodyEn: document.getElementById('news-body-en').value.trim(),
-                    pinned: document.getElementById('news-pinned').checked
+                    pinned: document.getElementById('news-pinned').checked,
+                    allowComments: catVal === 'announcement' ? document.getElementById('news-allow-comments').checked : false
                 };
+
+                if (extUrl) {
+                    payload.externalUrl = extUrl;
+                    payload.fileType = 'video';
+                }
 
                 if (editRow || editFileId) {
                     const res = await AdminApi.callGas('update_web_news', {
@@ -1072,13 +1246,16 @@ const AdminApp = {
 
                     if (file) {
                         const upRes = await AdminApi.uploadToGitHub(file, { permission: 'news' });
-                        const isImg = file.type && file.type.startsWith('image/');
                         payload.storageType = 'github';
                         payload.github_asset_id = upRes.assetId;
                         payload.fileId = upRes.assetId;
                         payload.fileName = file.name;
-                        payload.fileType = isImg ? 'photo' : 'document';
+                        payload.fileType = this.detectFileType(file);
                         payload.fileSize = file.size;
+                    } else if (extUrl) {
+                        payload.storageType = 'external';
+                        payload.externalUrl = extUrl;
+                        payload.fileType = 'video';
                     } else {
                         payload.storageType = 'none';
                         payload.fileType = 'text';
@@ -1105,8 +1282,14 @@ const AdminApp = {
         document.getElementById('news-edit-row').value = '';
         document.getElementById('news-edit-fileid').value = '';
         document.getElementById('news-file-group').style.display = 'block';
+        const extGroup = document.getElementById('news-ext-group');
+        if (extGroup) extGroup.style.display = 'block';
+        const allowRow = document.getElementById('news-allow-comments-row');
+        if (allowRow) allowRow.style.display = 'flex';
+        const allowChk = document.getElementById('news-allow-comments');
+        if (allowChk) allowChk.checked = true;
         document.getElementById('news-cancel-edit').style.display = 'none';
-        document.getElementById('news-form-title').innerHTML = '<i data-lucide="pen-square"></i> نشر خبر / إعلان / تعميم';
+        document.getElementById('news-form-title').innerHTML = '<i data-lucide="pen-square"></i> نشر خبر / تعميم';
         document.getElementById('news-submit-btn').innerHTML = '<i data-lucide="send"></i> نشر الآن';
         if (window.lucide) lucide.createIcons();
     },
@@ -1134,10 +1317,12 @@ const AdminApp = {
                         <span class="badge ${n.category === 'announcement' ? 'badge-primary' : 'badge-gold'}">${n.category === 'announcement' ? 'خبر' : 'تعميم'}</span>
                         <span>📅 ${this.esc(n.date)}</span>
                         <span class="badge badge-muted">${this.esc(n.storageType)}</span>
+                        ${n.category === 'announcement' ? `<span>❤️ ${n.likesCount || 0} • 💬 ${n.commentsCount || 0}</span>` : ''}
                     </div>
                 </div>
                 <div class="admin-row-actions">
                     ${n.previewUrl ? `<button type="button" class="btn btn-secondary btn-sm nw-view" data-idx="${idx}" title="معاينة"><i data-lucide="eye"></i></button>` : ''}
+                    ${n.category === 'announcement' ? `<button type="button" class="btn btn-secondary btn-sm nw-comments" data-idx="${idx}" title="إدارة التعليقات"><i data-lucide="message-square"></i></button>` : ''}
                     <button type="button" class="btn btn-secondary btn-sm nw-edit" data-idx="${idx}" title="تعديل"><i data-lucide="pencil"></i></button>
                     <button type="button" class="btn btn-danger-soft btn-sm nw-del" data-idx="${idx}" title="حذف"><i data-lucide="trash-2"></i></button>
                 </div>
@@ -1153,6 +1338,13 @@ const AdminApp = {
             });
         });
 
+        wrap.querySelectorAll('.nw-comments').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const n = this.currentNewsList[Number(btn.dataset.idx)];
+                if (n) this.openCommentsModerationModal(n);
+            });
+        });
+
         wrap.querySelectorAll('.nw-edit').forEach(btn => {
             btn.addEventListener('click', () => {
                 const n = this.currentNewsList[Number(btn.dataset.idx)];
@@ -1165,6 +1357,12 @@ const AdminApp = {
                 document.getElementById('news-body-ar').value = n.bodyAr || '';
                 document.getElementById('news-body-en').value = n.bodyEn || '';
                 document.getElementById('news-pinned').checked = !!n.pinned;
+                const allowChk = document.getElementById('news-allow-comments');
+                if (allowChk) allowChk.checked = n.allowComments !== false;
+                const allowRow = document.getElementById('news-allow-comments-row');
+                if (allowRow) allowRow.style.display = n.category === 'announcement' ? 'flex' : 'none';
+                const extInp = document.getElementById('news-external-url');
+                if (extInp) extInp.value = n.externalUrl || '';
                 document.getElementById('news-file-group').style.display = 'none';
                 document.getElementById('news-cancel-edit').style.display = 'inline-flex';
                 document.getElementById('news-form-title').innerHTML = '<i data-lucide="pencil"></i> تعديل المنشور';
@@ -1196,6 +1394,51 @@ const AdminApp = {
         });
 
         if (window.lucide) lucide.createIcons();
+    },
+
+    async openCommentsModerationModal(newsItem) {
+        this.openModal(`التعليقات: ${newsItem.titleAr || ''}`, `<p class="text-muted">جاري تحميل التعليقات...</p>`);
+        try {
+            const res = await AdminApi.callGas('get_news_comments_admin', { newsId: newsItem.fileId });
+            const comments = res?.success ? (res.data || []) : [];
+            const bodyEl = document.getElementById('admin-modal-body');
+            if (!bodyEl) return;
+
+            if (comments.length === 0) {
+                bodyEl.innerHTML = `<div class="empty-box"><p>لا توجد تعليقات على هذا الخبر</p></div>`;
+                return;
+            }
+
+            bodyEl.innerHTML = `<div class="admin-list-wrap">` + comments.map(c => `
+                <div class="admin-row-card" data-cid="${this.esc(c.id)}">
+                    <div class="admin-row-info">
+                        <div class="admin-row-title">${this.esc(c.authorName)}</div>
+                        <p style="font-size:0.88rem;color:var(--color-text-muted);margin:4px 0;">${this.esc(c.text)}</p>
+                    </div>
+                    <div class="admin-row-actions">
+                        <button type="button" class="btn btn-danger-soft btn-sm mod-del-cmt" data-cid="${this.esc(c.id)}" title="حذف التعليق"><i data-lucide="trash-2"></i></button>
+                    </div>
+                </div>
+            `).join('') + `</div>`;
+
+            bodyEl.querySelectorAll('.mod-del-cmt').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const cid = btn.dataset.cid;
+                    if (!confirm('حذف هذا التعليق نهائياً؟')) return;
+                    const delRes = await AdminApi.callGas('delete_news_comment', { commentId: cid });
+                    if (delRes.success) {
+                        btn.closest('.admin-row-card').remove();
+                        this.toast('تم حذف التعليق', 'success');
+                        this.loadNewsList();
+                    } else {
+                        this.toast(delRes.error || 'فشل الحذف', 'error');
+                    }
+                });
+            });
+            if (window.lucide) lucide.createIcons();
+        } catch (err) {
+            this.toast('تعذر تحميل التعليقات', 'error');
+        }
     },
 
     // =========================================================================

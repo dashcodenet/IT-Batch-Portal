@@ -110,10 +110,44 @@ export default async function handler(req, res) {
   try {
     const contentType = String(req.headers['content-type'] || '').toLowerCase();
 
-    // 1) طلب JSON (مثل حذف ملف من GitHub)
+    // 1) طلب JSON (حذف ملف أو استعراض ملفات GitHub Release)
     if (contentType.includes('application/json')) {
       const buf = await readBuffer(req);
       const body = buf.length ? JSON.parse(buf.toString('utf8')) : {};
+
+      if (body.action === 'list_github_assets') {
+        const auth = await verifyAdminSession(body.token, body.permission || 'upload', body.year || '');
+        if (!auth || !auth.success) {
+          return res.status(403).json({ success: false, error: auth?.error || 'Unauthorized' });
+        }
+        const release = await ensureReleaseExists(ghToken);
+        const assetsRes = await fetch(
+          `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/${release.id}/assets?per_page=100`,
+          {
+            headers: {
+              'Authorization': `Bearer ${ghToken}`,
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'IT-Batch-Portal-Vercel/2.0'
+            }
+          }
+        );
+        if (!assetsRes.ok) {
+          const errText = await assetsRes.text();
+          return res.status(502).json({ success: false, error: `GitHub list error (${assetsRes.status}): ${errText}` });
+        }
+        const assetsRaw = await assetsRes.json();
+        const assets = (Array.isArray(assetsRaw) ? assetsRaw : [])
+          .map(a => ({
+            id: String(a.id),
+            name: a.name,
+            size: a.size,
+            createdAt: a.created_at,
+            updatedAt: a.updated_at
+          }))
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+        return res.status(200).json({ success: true, data: assets });
+      }
 
       if (body.action === 'delete_github') {
         const auth = await verifyAdminSession(body.token, body.permission || 'delete', body.year || '');

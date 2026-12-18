@@ -151,6 +151,55 @@
         renderFiles(category);
     }
 
+    function getFileIcon(file) {
+        if (file.storageType === 'external') return 'external-link';
+        const name = file.name || '';
+        if (file.fileType === 'photo' || /\.(jpg|jpeg|png|webp|gif|svg|bmp)$/i.test(name)) return 'image';
+        if (file.fileType === 'video' || /\.(mp4|webm|mov|m4v|mkv|avi|ogv|3gp)$/i.test(name)) return 'film';
+        if (file.fileType === 'audio' || /\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(name)) return 'music';
+        if (/\.(zip|rar|7z|tar|gz)$/i.test(name)) return 'archive';
+        if (/\.(ppt|pptx|odp)$/i.test(name)) return 'presentation';
+        if (/\.(py|c|cpp|h|hpp|js|ts|html|css|java|kt|cs|php|sql|json|sh|md|txt)$/i.test(name)) return 'file-code';
+        return 'file-text';
+    }
+
+    function recordRecentFile(file, context) {
+        try {
+            const key = 'itp_recent_files';
+            const list = JSON.parse(localStorage.getItem(key) || '[]');
+            const entry = {
+                id: file.id,
+                name: file.name,
+                displayAr: file.displayAr || file.name,
+                displayEn: file.displayEn || file.name,
+                fileType: file.fileType,
+                storageType: file.storageType || '',
+                sizeFormatted: file.sizeFormatted || '',
+                previewUrl: file.previewUrl || '',
+                downloadUrl: file.downloadUrl || '',
+                year: context.year,
+                term: context.term,
+                subject: context.subject,
+                type: context.type,
+                category: context.category,
+                openedAt: Date.now()
+            };
+            const filtered = list.filter(x => x.id !== entry.id);
+            filtered.unshift(entry);
+            localStorage.setItem(key, JSON.stringify(filtered.slice(0, 3)));
+        } catch {}
+    }
+
+    function buildFileShareUrl(fileId) {
+        const p = new URLSearchParams(window.location.search);
+        const year = p.get('year') || '';
+        const term = p.get('term') || '';
+        const subject = p.get('subject') || '';
+        const typeId = currentTypeObj ? currentTypeObj.id : (p.get('type') || '');
+        const catId = currentCategoryObj ? currentCategoryObj.id : (p.get('category') || '');
+        return `${window.location.origin}/files.html?year=${encodeURIComponent(year)}&term=${encodeURIComponent(term)}&subject=${encodeURIComponent(subject)}&type=${encodeURIComponent(typeId)}&category=${encodeURIComponent(catId)}&file=${encodeURIComponent(fileId)}`;
+    }
+
     function renderFiles(category) {
         const listContainer = document.getElementById('files-list');
         if (!listContainer) return;
@@ -165,6 +214,15 @@
             return;
         }
 
+        const p = new URLSearchParams(window.location.search);
+        const recentCtx = {
+            year: p.get('year') || '',
+            term: p.get('term') || '',
+            subject: p.get('subject') || '',
+            type: currentTypeObj ? currentTypeObj.id : (p.get('type') || ''),
+            category: category.id || p.get('category') || ''
+        };
+
         const fragment = document.createDocumentFragment();
 
         category.files.forEach(file => {
@@ -174,10 +232,7 @@
             fileItem.id = `file-${file.id}`;
             fileItem.setAttribute('data-searchable', `${file.name || ''} ${file.displayAr || ''} ${file.displayEn || ''}`);
 
-            let fileIcon = 'file-text';
-            if (file.fileType === 'photo' || (file.name && file.name.match(/\.(jpg|jpeg|png|webp|gif)$/i))) fileIcon = 'image';
-            else if (file.name && file.name.match(/\.(zip|rar)$/i)) fileIcon = 'archive';
-            else if (file.name && file.name.match(/\.(ppt|pptx)$/i)) fileIcon = 'presentation';
+            const fileIcon = getFileIcon(file);
 
             fileItem.innerHTML = `
                 <div class="file-info">
@@ -197,30 +252,45 @@
 
             const actionsContainer = fileItem.querySelector('.file-actions');
             const safeFileName = file.name || 'ملف';
+            const shareUrl = buildFileShareUrl(file.id);
 
             const btnPreview = document.createElement('button');
             btnPreview.className = 'btn-action btn-preview';
             btnPreview.innerHTML = `<i data-lucide="eye"></i> <span>${I18n.t('common.preview')}</span>`;
             btnPreview.addEventListener('click', () => {
-                PreviewManager.open(file.previewUrl, file.downloadUrl, safeFileName, file.fileType, safeFileName);
+                recordRecentFile(file, recentCtx);
+                PreviewManager.open(file.previewUrl, file.downloadUrl, safeFileName, file.fileType, safeFileName, shareUrl);
             });
 
             const btnDownload = document.createElement('button');
             btnDownload.className = 'btn-action btn-download';
             btnDownload.innerHTML = `<i data-lucide="download"></i> <span>${I18n.t('common.download')}</span>`;
             btnDownload.addEventListener('click', () => {
+                recordRecentFile(file, recentCtx);
                 const downloadUrl = file.downloadUrl || (file.previewUrl ? file.previewUrl.replace('mode=preview', 'mode=download') : '');
                 if (downloadUrl) {
-                    const a = document.createElement('a');
-                    a.href = downloadUrl;
-                    a.download = safeFileName;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
+                    if (file.storageType === 'external') {
+                        window.open(downloadUrl, '_blank', 'noopener');
+                    } else {
+                        const a = document.createElement('a');
+                        a.href = downloadUrl;
+                        a.download = safeFileName;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                    }
                     if (typeof Toast !== 'undefined') Toast.show('toast.downloading', 'success');
                 } else if (typeof Toast !== 'undefined') {
                     Toast.show('toast.download_error', 'error');
                 }
+            });
+
+            const btnShare = document.createElement('button');
+            btnShare.className = 'btn-action btn-fav';
+            btnShare.title = I18n.currentLang === 'ar' ? 'مشاركة الرابط' : 'Share link';
+            btnShare.innerHTML = `<i data-lucide="share-2"></i>`;
+            btnShare.addEventListener('click', () => {
+                PreviewManager.copyOrShare(shareUrl, safeFileName);
             });
 
             const btnFav = document.createElement('button');
@@ -232,6 +302,7 @@
 
             actionsContainer.appendChild(btnPreview);
             actionsContainer.appendChild(btnDownload);
+            actionsContainer.appendChild(btnShare);
             actionsContainer.appendChild(btnFav);
             fragment.appendChild(fileItem);
         });

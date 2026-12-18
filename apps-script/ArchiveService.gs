@@ -75,17 +75,28 @@ var ArchiveService = {
         return createJsonResponse({ success: false, code: 'FORBIDDEN', error: "ليست لديك صلاحية الرفع لهذه السنة." });
       }
 
-      const fileIdStr = String(data.fileId || '').trim();
+      const fileIdStr = String(data.fileId || (data.storageType === 'external' ? ('ext_file_' + Date.now() + '_' + Math.floor(Math.random() * 1000)) : '')).trim();
       if (!fileIdStr) return createJsonResponse({ success: false, error: "معرف الملف مطلوب." });
 
       const textFinder = sheet.getRange("A:A").createTextFinder(fileIdStr).matchEntireCell(true);
       if (textFinder.findNext()) return createJsonResponse({ success: false, error: "هذا الملف موجود في الأرشيف مسبقاً." });
 
-      const sizeStr = this.formatSize(data.fileSize);
+      let storageType = String(data.storageType || 'github').trim().toLowerCase();
+      let githubAssetId = data.github_asset_id ? String(data.github_asset_id).trim() : '';
+      if (storageType === 'external') {
+        const extUrl = String(data.externalUrl || githubAssetId || '').trim();
+        if (!/^https?:\/\//i.test(extUrl)) {
+          return createJsonResponse({ success: false, error: "الرابط الخارجي يجب أن يبدأ بـ https:// أو http://" });
+        }
+        githubAssetId = extUrl;
+      }
+
+      const sizeStr = storageType === 'external' ? (data.fileSize ? this.formatSize(data.fileSize) : 'Link') : this.formatSize(data.fileSize);
       let format = data.fileFormat || '';
       if (!format && data.fileName && data.fileName.includes('.')) {
         format = data.fileName.split('.').pop().toUpperCase();
       }
+      if (!format && storageType === 'external') format = 'LINK';
       const date = new Date();
       const fileName = String(data.fileName || 'ملف').trim();
 
@@ -101,17 +112,59 @@ var ArchiveService = {
         String(data.subject || '').trim(),
         normalizeType(data.type),
         String(data.category || '').trim(),
-        data.storageType || 'github',
-        data.github_asset_id ? String(data.github_asset_id) : ''
+        storageType,
+        githubAssetId
       ]);
 
       if (actor) {
-        AuthService.logAudit(actor, 'upload_file', fileName, nYear + ' / ' + data.subject);
+        AuthService.logAudit(actor, 'upload_file', fileName, nYear + ' / ' + data.subject + ' (' + storageType + ')');
       }
 
       return createJsonResponse({ success: true, rowNumber: sheet.getLastRow(), fileId: fileIdStr });
     } catch (e) {
       return createJsonResponse({ success: false, error: "خطأ في حفظ الملف: " + e.message });
+    }
+  },
+
+  checkDuplicateFile: function(payload) {
+    try {
+      const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(CONFIG.ACADEMIC_SHEET);
+      if (!sheet || sheet.getLastRow() <= 1) return createJsonResponse({ success: true, data: { duplicates: [] } });
+
+      const targetYear = normalizeYear(payload.year);
+      const targetTerm = normalizeTerm(payload.term);
+      const targetSubj = String(payload.subject || '').trim().toLowerCase();
+      const targetType = normalizeType(payload.type);
+      const targetCat = String(payload.category || '').trim();
+      const names = Array.isArray(payload.fileNames) ? payload.fileNames : (payload.fileName ? [payload.fileName] : []);
+      const wantedBases = names.map(function(n) { return stripExtension(String(n || '')).toLowerCase(); }).filter(Boolean);
+      const wantedExact = names.map(function(n) { return String(n || '').trim().toLowerCase(); }).filter(Boolean);
+
+      if (!wantedBases.length) return createJsonResponse({ success: true, data: { duplicates: [] } });
+
+      const data = sheet.getDataRange().getValues();
+      const duplicates = [];
+
+      for (let i = 1; i < data.length; i++) {
+        const row = data[i];
+        if (!row[0]) continue;
+        if (normalizeYear(row[6]) === targetYear &&
+            normalizeTerm(row[7]) === targetTerm &&
+            String(row[8] || '').trim().toLowerCase() === targetSubj &&
+            normalizeType(row[9]) === targetType &&
+            String(row[10] || '').trim() === targetCat) {
+          const existingName = String(row[1] || '').trim();
+          const existingLower = existingName.toLowerCase();
+          const existingBase = stripExtension(existingName).toLowerCase();
+          if (wantedExact.indexOf(existingLower) !== -1 || wantedBases.indexOf(existingBase) !== -1) {
+            duplicates.push(existingName);
+          }
+        }
+      }
+
+      return createJsonResponse({ success: true, data: { duplicates: duplicates } });
+    } catch (e) {
+      return createJsonResponse({ success: false, error: e.message });
     }
   },
 
@@ -261,7 +314,10 @@ var ArchiveService = {
 
             let previewUrl = '';
             let downloadUrl = '';
-            if (storageType === 'github' && githubAssetId) {
+            if (storageType === 'external' && githubAssetId) {
+              previewUrl = githubAssetId;
+              downloadUrl = githubAssetId;
+            } else if (storageType === 'github' && githubAssetId) {
               previewUrl = `${VERCEL_URL}?type=github&asset_id=${encodeURIComponent(githubAssetId)}&name=${encodeURIComponent(fileNameWithExt)}&mode=preview`;
               downloadUrl = `${VERCEL_URL}?type=github&asset_id=${encodeURIComponent(githubAssetId)}&name=${encodeURIComponent(fileNameWithExt)}&mode=download`;
             } else {

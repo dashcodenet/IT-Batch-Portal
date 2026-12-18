@@ -1,4 +1,4 @@
-const CACHE_NAME = 'itp-cache-v45';
+const CACHE_NAME = 'itp-cache-v46';
 const ASSETS_TO_CACHE = [
     '/',
     '/index.html',
@@ -18,6 +18,7 @@ const ASSETS_TO_CACHE = [
     '/css/components.css',
     '/css/responsive.css',
     '/css/pages.css',
+    '/css/news.css',
     '/css/schedule.css',
     '/css/whats-new.css',
     '/css/toast.css',

@@ -106,6 +106,80 @@
     padding: var(--space-3) var(--space-4);
     border-top: 1px solid var(--color-border);
     font-size: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.drawer-install-btn {
+    display: none;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.12);
+    color: var(--color-secondary);
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.drawer-install-btn.visible { display: inline-flex; }
+
+.drawer-social-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.drawer-social-link {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    transition: all 0.2s ease;
+}
+.drawer-social-link:hover {
+    color: var(--color-secondary);
+    border-color: var(--color-secondary);
+}
+
+.drawer-about-card {
+    background: rgba(2, 6, 23, 0.45);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.drawer-version-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--color-text);
+}
+.drawer-version-badge {
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: rgba(59, 130, 246, 0.16);
+    color: var(--color-secondary);
+}
+.drawer-rights-text {
+    font-size: 0.74rem;
+    color: var(--color-text-muted);
+    line-height: 1.45;
 }
 
 /* شريط التنقل السفلي السريع للجوال */
@@ -121,19 +195,25 @@
     .main-nav { display: none; }
     .mobile-only { display: flex; }
 
+    /* الاستغناء عن زر الثلاثة خطوط في الهيدر لأن شريط التنقل السفلي يحتوي زر المزيد */
+    #mobile-menu-btn { display: none !important; }
+
+    /* إخفاء الفوتر التقليدي على الهاتف وتعويضه بمعلومات الإصدار والحقوق داخل قائمة المزيد */
+    .site-footer { display: none !important; }
+
     body {
         padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 12px);
     }
 
     .header-actions { gap: var(--space-2); }
-    .site-header { height: 64px; }
-    .logo { font-size: 1.08rem; }
+    .site-header { height: 60px; }
+    .logo { font-size: 1.05rem; }
 
-    .hero { padding: var(--space-8) 0; }
-    .hero h1 { font-size: 1.85rem; }
-    .hero p { font-size: 0.98rem; }
-    .hero-buttons { width: 100%; }
-    .hero-buttons .btn { flex: 1; min-width: 140px; }
+    .hero { padding: var(--space-6) 0; }
+    .hero h1 { font-size: 1.65rem; margin-bottom: var(--space-2); }
+    .hero p { font-size: 0.92rem; margin-bottom: var(--space-4); }
+    .hero-buttons { width: 100%; gap: var(--space-2); }
+    .hero-buttons .btn { flex: 1; min-width: 130px; padding: 10px 14px; font-size: 0.9rem; }
 
     .section-title { font-size: 1.4rem; }
     .grid-4, .grid-3 { grid-template-columns: 1fr; gap: var(--space-3); }

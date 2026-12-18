@@ -19,10 +19,20 @@
     "btn_services": "Our Services"
   },
   "home": {
-    "choose_year": "Choose Your Year",
+    "choose_year": "Choose Your Academic Year",
     "view_all": "View All →",
     "click_view": "Click to view",
-    "enter": "Enter"
+    "enter": "Enter",
+    "my_year_label": "My Study Year:",
+    "y1": "Year 1",
+    "y2": "Year 2",
+    "y3": "Year 3",
+    "y4": "Year 4",
+    "highlights_title": "Visual Highlights & Circulars",
+    "latest_news_title": "Latest Batch News"
+  },
+  "drawer": {
+    "install_app": "Install App on Your Device"
   },
   "materials": {
     "title": "Subjects",
@@ -36,10 +46,23 @@
     "back": "Back"
   },
   "news": {
-    "title": "News"
+    "title": "News",
+    "subtitle": "Latest batch news, events, and updates — like and join the discussion",
+    "goto_circulars": "Official Circulars",
+    "filter_all": "All",
+    "filter_pinned": "Pinned",
+    "filter_media": "Media",
+    "filter_popular": "Most Popular",
+    "search_placeholder": "Search news..."
   },
   "announcements": {
-    "title": "Announcements"
+    "title": "Official Circulars",
+    "subtitle": "Formal academic notices and directives from batch administration",
+    "goto_news": "Interactive News Portal",
+    "filter_all": "All Circulars",
+    "filter_pinned": "Urgent & Pinned",
+    "filter_attached": "With Attachments",
+    "search_placeholder": "Search circulars..."
   },
   "schedule": {
     "title": "Schedule",

@@ -119,6 +119,36 @@ const AdminApi = {
             }
             throw primaryErr;
         }
+    },
+
+    async listGitHubAssets({ permission = 'upload', year = '' } = {}) {
+        const payload = JSON.stringify({
+            action: 'list_github_assets',
+            token: this.getToken(),
+            permission,
+            year
+        });
+
+        const tryEndpoint = async (url) => {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: payload
+            });
+            return res.json();
+        };
+
+        try {
+            const res = await tryEndpoint('/api/storage');
+            if (res && res.success) return res.data || [];
+            throw new Error(res?.error || 'Vercel list assets failed');
+        } catch (primaryErr) {
+            if (typeof CF_WORKER_URL === 'string' && CF_WORKER_URL) {
+                const fallback = await tryEndpoint(`${CF_WORKER_URL}?action=list_github_assets`);
+                if (fallback && fallback.success) return fallback.data || [];
+            }
+            throw primaryErr;
+        }
     }
 };
 

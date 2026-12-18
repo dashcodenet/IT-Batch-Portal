@@ -36,9 +36,13 @@
             fileItem.className = 'file-item fade-up';
 
             let fileIcon = 'file-text';
-            if (file.fileType === 'photo' || (file.name && file.name.match(/\.(jpg|jpeg|png|webp|gif)$/i))) fileIcon = 'image';
-            else if (file.name && file.name.match(/\.(zip|rar)$/i)) fileIcon = 'archive';
+            if (file.storageType === 'external') fileIcon = 'external-link';
+            else if (file.fileType === 'photo' || (file.name && file.name.match(/\.(jpg|jpeg|png|webp|gif|svg)$/i))) fileIcon = 'image';
+            else if (file.fileType === 'video' || (file.name && file.name.match(/\.(mp4|webm|mov|m4v|mkv|avi)$/i))) fileIcon = 'film';
+            else if (file.fileType === 'audio' || (file.name && file.name.match(/\.(mp3|wav|ogg|m4a|aac)$/i))) fileIcon = 'music';
+            else if (file.name && file.name.match(/\.(zip|rar|7z|tar|gz)$/i)) fileIcon = 'archive';
             else if (file.name && file.name.match(/\.(ppt|pptx)$/i)) fileIcon = 'presentation';
+            else if (file.name && file.name.match(/\.(py|c|cpp|h|js|ts|html|css|java|sql|json|txt|md)$/i)) fileIcon = 'file-code';
 
             const displayName = (!window.I18n || I18n.currentLang === 'ar') ? (file.displayAr || file.name) : (file.displayEn || file.name);
 

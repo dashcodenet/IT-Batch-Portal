@@ -19,11 +19,21 @@ function doPost(e) {
     if (action === 'get_audit_log') return AuthService.getAuditLog(payload.token, payload.limit);
     if (action === 'update_site_settings') return AuthService.updateSiteSettings(payload.token, payload.settings);
 
+    // ===== 2b. تفاعل الطلاب العام مع الأخبار (بدون توكن أدمن) =====
+    if (action === 'toggle_news_like') return NewsService.toggleLike(payload.newsId, payload.deviceId);
+    if (action === 'add_news_comment') return NewsService.addComment(payload.newsId, payload.authorName, payload.text);
+
     // ===== 3. إجراءات لوحة الأدمن المحمية بالجلسة والصلاحيات =====
     if (action === 'get_admin_overview') {
       const auth = AuthService.authenticate(payload.token);
       if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
       return ArchiveService.getAdminOverview(auth.admin);
+    }
+
+    if (action === 'check_duplicate_file') {
+      const auth = AuthService.authenticate(payload.token, 'upload', payload.year);
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return ArchiveService.checkDuplicateFile(payload);
     }
 
     if (action === 'save_academic_file') {
@@ -114,6 +124,16 @@ function doPost(e) {
       if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
       return NewsService.deleteNewsFile(payload.rowNumber, payload.fileId, auth.admin);
     }
+    if (action === 'get_news_comments_admin') {
+      const auth = AuthService.authenticate(payload.token, 'news');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return NewsService.getComments(payload.newsId);
+    }
+    if (action === 'delete_news_comment') {
+      const auth = AuthService.authenticate(payload.token, 'news');
+      if (!auth.ok) return createJsonResponse({ success: false, code: auth.code, error: auth.error });
+      return NewsService.deleteComment(payload.commentId, auth.admin);
+    }
 
     if (action === 'get_admin_schedule') {
       const auth = AuthService.authenticate(payload.token, 'schedule', payload.year);
@@ -141,8 +161,9 @@ function doGet(e) {
   try {
     const action = e.parameter.action;
     if (action === 'getImages') return NewsService.getImages();
-    if (action === 'news') return getWebNews('announcement');
-    if (action === 'announcements') return getWebNews('circular');
+    if (action === 'news') return getWebNews('announcement', e.parameter.deviceId);
+    if (action === 'announcements') return getWebNews('circular', e.parameter.deviceId);
+    if (action === 'newsComments') return NewsService.getComments(e.parameter.newsId);
     if (action === 'listYears') return getWebYears();
     if (action === 'listTerms') return getWebTerms(e.parameter.year);
     if (action === 'listSubjects') return getWebSubjects(e.parameter.year, e.parameter.term);
@@ -167,9 +188,9 @@ const WORKER_URL = VERCEL_URL;
 
 function ensureExtension(fileName, formatHint) {
   if (!fileName) return 'file.bin';
-  if (/\.[a-z0-9]{2,5}$/i.test(fileName)) return fileName;
+  if (/\.(?:[a-z][a-z0-9]{0,9}|7z|3gp|3g2)$/i.test(fileName)) return fileName;
   let format = (formatHint || '').toLowerCase().trim();
-  if (!format || format === 'file') format = 'jpg';
+  if (!format || format === 'file' || format === 'link') return fileName;
   if (format.includes('/')) {
     format = format.split('/').pop();
     if (format === 'jpeg') format = 'jpg';
@@ -179,7 +200,7 @@ function ensureExtension(fileName, formatHint) {
 }
 
 function stripExtension(fileName) {
-  return String(fileName || '').replace(/\.[a-z0-9]{2,5}$/i, '').trim();
+  return String(fileName || '').replace(/\.(?:[a-z][a-z0-9]{0,9}|7z|3gp|3g2)$/i, '').trim();
 }
 
 function formatDisplayDate(val) {
@@ -327,7 +348,10 @@ function getWebFiles(year, term, subject) {
         let previewUrl = '';
         let downloadUrl = '';
 
-        if (storageType === 'github' && githubAssetId) {
+        if (storageType === 'external' && githubAssetId) {
+          previewUrl = String(githubAssetId);
+          downloadUrl = String(githubAssetId);
+        } else if (storageType === 'github' && githubAssetId) {
           previewUrl = `${VERCEL_URL}?type=github&asset_id=${encodeURIComponent(githubAssetId)}&name=${encodeURIComponent(fileNameWithExt)}&mode=preview`;
           downloadUrl = `${VERCEL_URL}?type=github&asset_id=${encodeURIComponent(githubAssetId)}&name=${encodeURIComponent(fileNameWithExt)}&mode=download`;
         } else {
@@ -343,6 +367,7 @@ function getWebFiles(year, term, subject) {
           sizeFormatted: row[3] || '',
           updatedAt: formatDisplayDate(row[5]),
           fileType: row[2] || 'document',
+          storageType: storageType,
           previewUrl: previewUrl,
           downloadUrl: downloadUrl
         });
@@ -361,32 +386,36 @@ function getWebFiles(year, term, subject) {
   return createJsonResponse({ success: true, data: { subject: { nameAr: targetSubject, nameEn: targetSubject }, types: finalTypes } });
 }
 
-function getWebNews(categoryFilter) {
+function getWebNews(categoryFilter, deviceId) {
   const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(CONFIG.SHEET_NAME);
   if (!sheet) return createJsonResponse({ success: true, data: [] });
 
   const data = sheet.getDataRange().getValues();
   const pinnedItems = [];
   const normalItems = [];
+  const isNews = categoryFilter === 'announcement';
+  const eng = isNews ? NewsService.getEngagementMaps(deviceId) : { likesCount: {}, likedByMe: {}, commentsCount: {} };
 
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
     if (row[0] && String(row[5] || '').trim() === categoryFilter) {
+      const id = String(row[0]);
       const originalName = String(row[1] || '');
       const fileType = String(row[2] || 'document').trim().toLowerCase();
       const urls = NewsService._buildUrls(row);
       const isPinned = String(row[10] || '').toLowerCase() === 'true';
 
-      const fallbackAr = categoryFilter === 'announcement' ? 'خبر جديد' : 'إعلان جديد';
-      const fallbackEn = categoryFilter === 'announcement' ? 'Latest News' : 'Announcement';
+      const fallbackAr = isNews ? 'خبر جديد' : 'تعميم رسمي';
+      const fallbackEn = isNews ? 'Latest News' : 'Official Circular';
       const titleAr = String(row[6] || '').trim() || stripExtension(originalName) || fallbackAr;
       const titleEn = String(row[7] || '').trim() || stripExtension(originalName) || fallbackEn;
       const bodyAr = String(row[8] || '').trim();
       const bodyEn = String(row[9] || '').trim() || bodyAr;
+      const allowRaw = String(row[13] || '').trim().toLowerCase();
 
       const item = {
-        id: String(row[0]),
-        name: fileType === 'text' ? titleAr : ensureExtension(originalName, fileType === 'photo' ? 'jpg' : 'bin'),
+        id: id,
+        name: fileType === 'text' ? titleAr : ensureExtension(originalName, fileType === 'photo' ? 'jpg' : (fileType === 'video' ? 'mp4' : 'bin')),
         originalName: originalName,
         titleAr: titleAr,
         titleEn: titleEn,
@@ -394,11 +423,17 @@ function getWebNews(categoryFilter) {
         bodyEn: bodyEn,
         pinned: isPinned,
         fileType: fileType,
+        storageType: urls.storageType,
+        externalUrl: urls.externalUrl,
         imageUrl: urls.imageUrl,
         previewUrl: urls.previewUrl,
         downloadUrl: urls.downloadUrl,
         date: formatDisplayDate(row[4]),
-        category: String(row[5]).trim()
+        category: String(row[5]).trim(),
+        allowComments: isNews ? (allowRaw !== 'false') : false,
+        likesCount: isNews ? (eng.likesCount[id] || 0) : 0,
+        likedByMe: isNews ? Boolean(eng.likedByMe[id]) : false,
+        commentsCount: isNews ? (eng.commentsCount[id] || 0) : 0
       };
 
       if (isPinned) pinnedItems.push(item);

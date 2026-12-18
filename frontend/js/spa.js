@@ -69,6 +69,7 @@ const SpaRouter = {
             if (pushState) history.pushState({}, '', url);
             this.updateActiveLinks(url);
 
+            this.loadPageStyles(doc);
             await this.loadPageScripts(doc);
 
             if (window.I18n) I18n.updateDOM();
@@ -99,6 +100,23 @@ const SpaRouter = {
                 (path === 'schedule.html' && linkPath === 'services.html' && link.classList.contains('nav-link'));
             if (isMatch) link.classList.add('active');
         });
+    },
+
+    loadPageStyles(doc) {
+        const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"][href]'));
+        const existingBaseHrefs = new Set(
+            Array.from(document.querySelectorAll('link[rel="stylesheet"][href]')).map(l => l.getAttribute('href').split('?')[0])
+        );
+        for (const link of links) {
+            const href = link.getAttribute('href');
+            const baseHref = href.split('?')[0];
+            if (existingBaseHrefs.has(baseHref)) continue;
+            existingBaseHrefs.add(baseHref);
+            const newLink = document.createElement('link');
+            newLink.rel = 'stylesheet';
+            newLink.href = href;
+            document.head.appendChild(newLink);
+        }
     },
 
     async loadPageScripts(doc) {

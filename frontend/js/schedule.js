@@ -16,6 +16,12 @@
 
         populateControls(yearSelect, termSelect);
 
+        const params = new URLSearchParams(window.location.search);
+        const paramYear = params.get('year');
+        const savedYear = localStorage.getItem('itp_my_year');
+        if (paramYear && /^year-[1-4]$/.test(paramYear)) yearSelect.value = paramYear;
+        else if (savedYear && /^year-[1-4]$/.test(savedYear)) yearSelect.value = savedYear;
+
         if (yearSelect.dataset.bound !== 'true') {
             yearSelect.dataset.bound = 'true';
             yearSelect.addEventListener('change', loadSchedule);
@@ -88,9 +94,16 @@
                     <tbody>
         `;
 
+        const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        const todayKey = dayKeys[new Date().getDay()];
+
         data.days.forEach(day => {
-            html += `<tr>`;
-            html += `<td class="day-title">${isAr ? day.nameAr : day.nameEn}</td>`;
+            const isToday = String(day.id || '').toLowerCase() === todayKey;
+            html += `<tr class="${isToday ? 'schedule-today-row' : ''}">`;
+            html += `<td class="day-title">
+                <span>${isAr ? day.nameAr : day.nameEn}</span>
+                ${isToday ? `<span class="today-badge">${isAr ? 'اليوم' : 'Today'}</span>` : ''}
+            </td>`;
             html += `<td>`;
             if (day.slots && day.slots.length > 0) {
                 day.slots.forEach(slot => {

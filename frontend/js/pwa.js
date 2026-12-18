@@ -1,9 +1,10 @@
-// تسجيل Service Worker وتحديثه بصمت
+// تسجيل Service Worker وميزة تثبيت التطبيق (PWA Install Prompt)
+let deferredPwaPrompt = null;
+
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js')
             .then(registration => {
-                // التحقق من وجود تحديثات في الخلفية
                 registration.update();
             })
             .catch(error => {
@@ -11,11 +12,46 @@ if ('serviceWorker' in navigator) {
             });
     });
 
-    // منع إعادة تحميل الصفحة تلقائياً عند تغير الـ Service Worker
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (refreshing) return;
         refreshing = true;
-        // لا نقوم بعمل window.location.reload() هنا لتجنب البطء
     });
 }
+
+function bindPwaInstallButton() {
+    const btn = document.getElementById('pwa-install-btn');
+    if (!btn) return;
+    if (deferredPwaPrompt) {
+        btn.classList.add('visible');
+    }
+    if (!btn.dataset.bound) {
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', async () => {
+            if (!deferredPwaPrompt) return;
+            deferredPwaPrompt.prompt();
+            try {
+                const choice = await deferredPwaPrompt.userChoice;
+                if (choice && choice.outcome === 'accepted') {
+                    btn.classList.remove('visible');
+                }
+            } catch {}
+            deferredPwaPrompt = null;
+        });
+    }
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPwaPrompt = e;
+    bindPwaInstallButton();
+});
+
+window.addEventListener('appinstalled', () => {
+    deferredPwaPrompt = null;
+    const btn = document.getElementById('pwa-install-btn');
+    if (btn) btn.classList.remove('visible');
+});
+
+document.addEventListener('layoutReady', bindPwaInstallButton);
+document.addEventListener('DOMContentLoaded', bindPwaInstallButton);

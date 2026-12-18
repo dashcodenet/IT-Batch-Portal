@@ -33,7 +33,6 @@ const Layout = {
                     </nav>
                     <div class="header-actions">
                         <button id="lang-toggle" class="btn-icon" aria-label="Switch Language">EN</button>
-                        <button id="mobile-menu-btn" class="btn-icon mobile-only" aria-label="Menu"><i data-lucide="menu"></i></button>
                     </div>
                 </div>
             </header>
@@ -111,10 +110,40 @@ const Layout = {
                     <a href="about.html" class="mobile-nav-link ${active('about.html')}"><i data-lucide="info"></i><span data-i18n="nav.about">عن الموقع</span></a>
                 </nav>
                 <div class="mobile-drawer-footer">
-                    <a href="admin.html" class="mobile-nav-link" style="color:var(--color-primary);">
+                    <button type="button" id="pwa-install-btn" class="drawer-install-btn">
+                        <i data-lucide="download-cloud" style="width:16px;height:16px;"></i>
+                        <span data-i18n="drawer.install_app">تثبيت التطبيق على جهازك</span>
+                    </button>
+
+                    <a href="admin.html" class="mobile-nav-link" style="color:var(--color-primary); background:rgba(59,130,246,0.08);">
                         <i data-lucide="shield"></i>
                         <span data-i18n="nav.admin">لوحة الإدارة</span>
                     </a>
+
+                    <div class="drawer-social-row" id="drawer-social-links">
+                        <a id="drawer-social-whatsapp" href="https://wa.me/774828273" target="_blank" rel="noopener" title="WhatsApp" class="drawer-social-link" style="color:var(--color-accent);">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+                        </a>
+                        <a id="drawer-social-telegram" href="#" target="_blank" rel="noopener" title="Telegram" class="drawer-social-link" style="display:none;color:var(--color-secondary);">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                        </a>
+                        <a id="drawer-social-instagram" href="#" target="_blank" rel="noopener" title="Instagram" class="drawer-social-link" style="display:none;color:var(--color-danger);">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+                        </a>
+                        <a id="drawer-social-github" href="#" target="_blank" rel="noopener" title="GitHub" class="drawer-social-link" style="display:none;color:var(--color-text);">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
+                        </a>
+                    </div>
+
+                    <div class="drawer-about-card">
+                        <div class="drawer-version-row">
+                            <span>IT Batch Portal</span>
+                            <span class="drawer-version-badge">v2.0</span>
+                        </div>
+                        <div class="drawer-rights-text">
+                            &copy; 2026 Dash Code Team — <span data-i18n="footer.all_rights_reserved">جميع الحقوق محفوظة.</span>
+                        </div>
+                    </div>
                 </div>
             </aside>
 
@@ -241,15 +270,20 @@ const Layout = {
             'social-whatsapp': cfg.whatsapp,
             'social-telegram': cfg.telegram,
             'social-instagram': cfg.instagram,
-            'social-github': cfg.github
+            'social-github': cfg.github,
+            'drawer-social-whatsapp': cfg.whatsapp,
+            'drawer-social-telegram': cfg.telegram,
+            'drawer-social-instagram': cfg.instagram,
+            'drawer-social-github': cfg.github
         };
         Object.entries(map).forEach(([id, url]) => {
             const el = document.getElementById(id);
             if (!el) return;
+            const isDrawer = id.startsWith('drawer-');
             if (url && String(url).trim()) {
                 el.href = String(url).trim();
-                el.style.display = 'flex';
-            } else if (id !== 'social-whatsapp') {
+                el.style.display = isDrawer ? 'inline-flex' : 'flex';
+            } else if (!id.endsWith('whatsapp')) {
                 el.style.display = 'none';
             }
         });

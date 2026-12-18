@@ -22,16 +22,16 @@
     <link rel="preload" as="image" href="assets/images/windows-11-blue-abstract-flower-4k-wallpaper-card.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-    <script src="js/lucide.min.js?v=200" defer></script>
-    <link rel="stylesheet" href="css/variables.css?v=200">
-    <link rel="stylesheet" href="css/reset.css?v=200">
-    <link rel="stylesheet" href="css/main.css?v=200">
-    <link rel="stylesheet" href="css/components.css?v=200">
-    <link rel="stylesheet" href="css/responsive.css?v=200">
-    <link rel="stylesheet" href="css/pages.css?v=200">
-    <link rel="stylesheet" href="css/whats-new.css?v=200">
-    <link rel="stylesheet" href="css/toast.css?v=200">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script src="js/lucide.min.js?v=210" defer></script>
+    <link rel="stylesheet" href="css/variables.css?v=210">
+    <link rel="stylesheet" href="css/reset.css?v=210">
+    <link rel="stylesheet" href="css/main.css?v=210">
+    <link rel="stylesheet" href="css/components.css?v=210">
+    <link rel="stylesheet" href="css/responsive.css?v=210">
+    <link rel="stylesheet" href="css/pages.css?v=210">
+    <link rel="stylesheet" href="css/whats-new.css?v=210">
+    <link rel="stylesheet" href="css/toast.css?v=210">
 </head>
 <body class="lang-ar">
 
@@ -45,41 +45,80 @@
                         <a href="materials.html" class="btn btn-primary">
                             <i data-lucide="archive"></i> <span data-i18n="hero.btn_materials">الدخول إلى الأرشيف</span>
                         </a>
-                        <a href="services.html" class="btn btn-secondary">
-                            <i data-lucide="layout-grid"></i> <span data-i18n="hero.btn_services">خدماتنا</span>
+                        <a href="schedule.html" class="btn btn-secondary">
+                            <i data-lucide="calendar-days"></i> <span data-i18n="nav.schedule">الجدول</span>
                         </a>
                     </div>
                 </div>
             </div>
         </section>
 
-        <section class="container" style="padding-bottom: var(--space-8); padding-top: var(--space-6);">
+        <!-- لوحة الطالب الذكية (اختيار السنة + محاضرات اليوم + أكمل من حيث توقفت) -->
+        <section class="container smart-home-section">
+            <div class="smart-year-bar">
+                <div class="smart-year-label">
+                    <i data-lucide="sparkles" style="width:17px;height:17px;color:var(--color-gold);"></i>
+                    <span data-i18n="home.my_year_label">سنتي الدراسية:</span>
+                </div>
+                <div class="smart-year-pills" id="home-year-pills">
+                    <button type="button" class="smart-pill" data-year="year-1" data-i18n="home.y1">الأولى</button>
+                    <button type="button" class="smart-pill" data-year="year-2" data-i18n="home.y2">الثانية</button>
+                    <button type="button" class="smart-pill" data-year="year-3" data-i18n="home.y3">الثالثة</button>
+                    <button type="button" class="smart-pill" data-year="year-4" data-i18n="home.y4">الرابعة</button>
+                </div>
+                <div class="smart-term-toggle" id="home-term-pills">
+                    <button type="button" class="smart-pill is-mini" data-term="term-1" data-i18n="materials.term_1">الترم 1</button>
+                    <button type="button" class="smart-pill is-mini" data-term="term-2" data-i18n="materials.term_2">الترم 2</button>
+                </div>
+            </div>
+
+            <div class="smart-dashboard-grid">
+                <div class="card smart-widget" id="home-today-schedule"></div>
+                <div class="card smart-widget" id="home-recent-files"></div>
+            </div>
+        </section>
+
+        <!-- أرشيف السنوات الأربع المباشر -->
+        <section class="container" style="padding-top: var(--space-5); padding-bottom: var(--space-6);">
+            <h2 class="section-title">
+                <span data-i18n="home.choose_year">اختر سنتك الدراسية</span>
+                <a href="materials.html" class="nav-link" style="font-size:0.95rem;color:var(--color-primary);" data-i18n="home.view_all">عرض الكل ←</a>
+            </h2>
+            <div id="years-grid" class="grid-4"></div>
+        </section>
+
+        <!-- التعاميم والصور البارزة (3D Coverflow) -->
+        <section class="container" style="padding-bottom: var(--space-6);">
             <div class="section-title">
-                <span data-i18n="nav.news">التعليمات والأخبار</span>
-                <a href="news.html" class="nav-link" style="font-size:1rem;color:var(--color-primary);" data-i18n="home.view_all">عرض الكل ←</a>
+                <span data-i18n="home.highlights_title">اللوحة المصورة والتعاميم</span>
+                <a href="announcements.html" class="nav-link" style="font-size:0.95rem;color:var(--color-primary);" data-i18n="home.view_all">عرض الكل ←</a>
             </div>
             <div id="news-slider-container" class="news-slider-wrapper"></div>
         </section>
 
+        <!-- أحدث 3 أخبار تفاعلية -->
         <section class="container" style="padding-bottom: var(--space-8);">
-            <h2 class="section-title" data-i18n="nav.archive">الأرشيف</h2>
-            <div id="years-grid" class="grid-4"></div>
+            <div class="section-title">
+                <span data-i18n="home.latest_news_title">أحدث أخبار الدفعة</span>
+                <a href="news.html" class="nav-link" style="font-size:0.95rem;color:var(--color-primary);" data-i18n="home.view_all">عرض الكل ←</a>
+            </div>
+            <div id="home-latest-news" class="grid-3"></div>
         </section>
     </main>
 
-    <script src="js/config.js?v=200" defer></script>
-    <script src="js/cache.js?v=200" defer></script>
-    <script src="js/error-handler.js?v=200" defer></script>
-    <script src="js/toast.js?v=200" defer></script>
-    <script src="js/api.js?v=200" defer></script>
-    <script src="js/i18n.js?v=200" defer></script>
-    <script src="js/lang-switcher.js?v=200" defer></script>
-    <script src="js/layout.js?v=200" defer></script>
-    <script src="js/preview.js?v=200" defer></script>
-    <script src="js/ui.js?v=200" defer></script>
-    <script src="js/main.js?v=200" defer></script>
-    <script src="js/pwa.js?v=200" defer></script>
-    <script src="js/spa.js?v=200" defer></script>
-    <script src="js/whats-new.js?v=200" defer></script>
+    <script src="js/config.js?v=210" defer></script>
+    <script src="js/cache.js?v=210" defer></script>
+    <script src="js/error-handler.js?v=210" defer></script>
+    <script src="js/toast.js?v=210" defer></script>
+    <script src="js/api.js?v=210" defer></script>
+    <script src="js/i18n.js?v=210" defer></script>
+    <script src="js/lang-switcher.js?v=210" defer></script>
+    <script src="js/layout.js?v=210" defer></script>
+    <script src="js/preview.js?v=210" defer></script>
+    <script src="js/ui.js?v=210" defer></script>
+    <script src="js/main.js?v=210" defer></script>
+    <script src="js/pwa.js?v=210" defer></script>
+    <script src="js/spa.js?v=210" defer></script>
+    <script src="js/whats-new.js?v=210" defer></script>
 </body>
 </html>

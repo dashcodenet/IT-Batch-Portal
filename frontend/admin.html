@@ -13,13 +13,13 @@
         body { background-color: #0F172A !important; margin: 0; font-family: 'Cairo', system-ui, sans-serif; }
     </style>
     <script src="js/lucide.min.js" defer></script>
-    <link rel="stylesheet" href="css/variables.css?v=200">
-    <link rel="stylesheet" href="css/reset.css?v=200">
-    <link rel="stylesheet" href="css/main.css?v=200">
-    <link rel="stylesheet" href="css/components.css?v=200">
-    <link rel="stylesheet" href="css/responsive.css?v=200">
-    <link rel="stylesheet" href="css/toast.css?v=200">
-    <link rel="stylesheet" href="css/admin.css?v=200">
+    <link rel="stylesheet" href="css/variables.css?v=210">
+    <link rel="stylesheet" href="css/reset.css?v=210">
+    <link rel="stylesheet" href="css/main.css?v=210">
+    <link rel="stylesheet" href="css/components.css?v=210">
+    <link rel="stylesheet" href="css/responsive.css?v=210">
+    <link rel="stylesheet" href="css/toast.css?v=210">
+    <link rel="stylesheet" href="css/admin.css?v=210">
 </head>
 <body class="lang-ar admin-body">
 
@@ -202,18 +202,78 @@
                         </div>
                     </div>
 
-                    <div id="up-drop-zone" class="drop-zone">
-                        <div class="drop-zone-icon"><i data-lucide="cloud-upload"></i></div>
-                        <h3>اسحب الملفات هنا أو اضغط للاختيار</h3>
-                        <p class="text-muted">يدعم PDF، Word، PowerPoint، الصور، ZIP والفيديو — يمكن تعديل اسم الملف قبل الرفع</p>
-                        <input type="file" id="up-file-input" multiple style="display:none;">
+                    <div class="source-mode-tabs" id="up-source-tabs">
+                        <button type="button" class="source-mode-btn active" data-mode="upload">
+                            <i data-lucide="cloud-upload" style="width:16px;height:16px;"></i> <span>رفع ملف (حتى 95MB)</span>
+                        </button>
+                        <button type="button" class="source-mode-btn" data-mode="release">
+                            <i data-lucide="package-plus" style="width:16px;height:16px;"></i> <span>استيراد من GitHub Release (>95MB حتى 2GB)</span>
+                        </button>
+                        <button type="button" class="source-mode-btn" data-mode="external">
+                            <i data-lucide="link" style="width:16px;height:16px;"></i> <span>إضافة رابط خارجي (YouTube / Drive)</span>
+                        </button>
                     </div>
 
-                    <div id="up-queue-list" class="queue-list"></div>
+                    <div id="up-panel-upload">
+                        <div id="up-drop-zone" class="drop-zone">
+                            <div class="drop-zone-icon"><i data-lucide="cloud-upload"></i></div>
+                            <h3>اسحب الملفات هنا أو اضغط للاختيار</h3>
+                            <p class="text-muted">يدعم جميع الصيغ: PDF، Word، PowerPoint، الصور، الفيديو، الصوت، الأكواد، والملفات المضغوطة</p>
+                            <input type="file" id="up-file-input" multiple style="display:none;">
+                        </div>
 
-                    <div id="up-controls" class="queue-controls" style="display:none;">
-                        <button type="button" id="up-clear-btn" class="btn btn-secondary"><i data-lucide="trash-2"></i> مسح القائمة</button>
-                        <button type="button" id="up-start-btn" class="btn btn-primary"><i data-lucide="upload"></i> بدء الرفع والحفظ</button>
+                        <div id="up-queue-list" class="queue-list"></div>
+
+                        <div id="up-controls" class="queue-controls" style="display:none;">
+                            <button type="button" id="up-clear-btn" class="btn btn-secondary"><i data-lucide="trash-2"></i> مسح القائمة</button>
+                            <button type="button" id="up-start-btn" class="btn btn-primary"><i data-lucide="upload"></i> بدء الرفع والحفظ</button>
+                        </div>
+                    </div>
+
+                    <div id="up-panel-release" class="admin-subbox" style="display:none;">
+                        <div class="panel-head" style="margin-bottom:var(--space-3);">
+                            <h3 style="font-size:1rem;margin:0;">استيراد ملف كبير مرفوع مسبقاً في GitHub Release (v1)</h3>
+                            <button type="button" id="up-load-assets-btn" class="btn btn-secondary btn-sm"><i data-lucide="refresh-cw"></i> جلب قائمة الملفات</button>
+                        </div>
+                        <p class="text-muted" style="font-size:0.84rem;margin-bottom:12px;">
+                            للملفات والفيديوهات الأكبر من 95MB (حتى 2GB): ارفع الملف مباشرةً في صفحة Release داخل GitHub ثم اضغط «جلب قائمة الملفات» واختره لربطه بهذا المسار.
+                        </p>
+                        <div class="form-group">
+                            <label>اختر الملف من GitHub Release</label>
+                            <select id="up-release-select" class="admin-select">
+                                <option value="">— اضغط جلب قائمة الملفات أولاً —</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>الاسم الظاهر للطلاب (مع الامتداد)</label>
+                            <input type="text" id="up-release-name" class="admin-input" placeholder="مثال: المحاضرة الرابعة.mp4">
+                        </div>
+                        <button type="button" id="up-import-release-btn" class="btn btn-primary"><i data-lucide="check-circle"></i> ربط وحفظ في الأرشيف</button>
+                    </div>
+
+                    <div id="up-panel-external" class="admin-subbox" style="display:none;">
+                        <form id="up-external-form">
+                            <div class="form-group">
+                                <label>عنوان الملف أو المحاضرة</label>
+                                <input type="text" id="up-ext-name" class="admin-input" placeholder="مثال: شرح المحاضرة الثالثة - يوتيوب" required>
+                            </div>
+                            <div class="path-grid" style="grid-template-columns: 2fr 1fr;">
+                                <div class="form-group">
+                                    <label>الرابط الخارجي (YouTube / Google Drive / رابط مباشر)</label>
+                                    <input type="url" id="up-ext-url" class="admin-input" dir="ltr" placeholder="https://youtu.be/..." required>
+                                </div>
+                                <div class="form-group">
+                                    <label>النوع</label>
+                                    <select id="up-ext-type" class="admin-select">
+                                        <option value="video">🎬 فيديو</option>
+                                        <option value="document">📄 مستند / مرجع</option>
+                                        <option value="audio">🎵 صوت</option>
+                                        <option value="photo">🖼️ صورة</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary"><i data-lucide="link"></i> حفظ الرابط في الأرشيف</button>
+                        </form>
                     </div>
                 </div>
             </section>
@@ -303,13 +363,13 @@
                             <div class="form-group">
                                 <label>التصنيف</label>
                                 <select id="news-category" class="admin-select">
-                                    <option value="announcement">📢 خبر / إعلان عام (يظهر في صفحة الأخبار)</option>
-                                    <option value="circular">📌 تعميم / تنبيه (يظهر في صفحة الإعلانات)</option>
+                                    <option value="announcement">📰 خبر تفاعلي (يظهر في بوابة الأخبار مع إعجابات وتعليقات)</option>
+                                    <option value="circular">📌 تعميم رسمي (يظهر في لوحة التعاميم بدون تعليقات)</option>
                                 </select>
                             </div>
                             <div class="form-group">
                                 <label>العنوان (بالعربية)</label>
-                                <input type="text" id="news-title-ar" class="admin-input" placeholder="عنوان الخبر أو الإعلان..." required>
+                                <input type="text" id="news-title-ar" class="admin-input" placeholder="عنوان الخبر أو التعميم..." required>
                             </div>
                             <div class="form-group">
                                 <label>العنوان (بالإنجليزية - اختياري)</label>
@@ -324,12 +384,20 @@
                                 <textarea id="news-body-en" class="admin-textarea" rows="2" dir="ltr" placeholder="Details in English..."></textarea>
                             </div>
                             <div id="news-file-group" class="form-group">
-                                <label>صورة أو مرفق (اختياري — يُرفع إلى GitHub)</label>
-                                <input type="file" id="news-file-input" class="admin-input" accept="image/*,.pdf,.doc,.docx">
+                                <label>صورة، فيديو، أو مرفق (اختياري — يُرفع إلى GitHub)</label>
+                                <input type="file" id="news-file-input" class="admin-input" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.zip">
+                            </div>
+                            <div id="news-ext-group" class="form-group">
+                                <label>أو رابط فيديو / مرجع خارجي (YouTube / Drive — اختياري)</label>
+                                <input type="url" id="news-external-url" class="admin-input" dir="ltr" placeholder="https://youtu.be/...">
                             </div>
                             <label class="checkbox-row">
                                 <input type="checkbox" id="news-pinned">
                                 <span>📌 تثبيت في أعلى القائمة</span>
+                            </label>
+                            <label class="checkbox-row" id="news-allow-comments-row">
+                                <input type="checkbox" id="news-allow-comments" checked>
+                                <span>💬 تفعيل التعليقات للطلاب</span>
                             </label>
                             <button type="submit" id="news-submit-btn" class="btn btn-primary admin-full-btn" style="margin-top: var(--space-3);">
                                 <i data-lucide="send"></i> نشر الآن
@@ -569,10 +637,10 @@
         </div>
     </div>
 
-    <script src="js/config.js?v=200"></script>
-    <script src="js/toast.js?v=200"></script>
-    <script src="js/preview.js?v=200"></script>
-    <script src="js/admin-api.js?v=200"></script>
-    <script src="js/admin.js?v=200"></script>
+    <script src="js/config.js?v=210"></script>
+    <script src="js/toast.js?v=210"></script>
+    <script src="js/preview.js?v=210"></script>
+    <script src="js/admin-api.js?v=210"></script>
+    <script src="js/admin.js?v=210"></script>
 </body>
 </html>

@@ -50,6 +50,7 @@ const PreviewManager = {
             const modal = document.createElement('div');
             modal.id = 'preview-modal';
             modal.className = 'modal-overlay';
+            modal.style.zIndex = '1100';
             modal.innerHTML = `
                 <div class="modal-content" style="max-width: 95vw; width: 1200px; height: 90vh;">
                     <div class="modal-header" id="preview-drag-header">
@@ -353,3 +354,6 @@ window.handleImageError = function(imgElement) {
     }
     if (window.lucide) lucide.createIcons();
 };
+
+// ⬇️ الإصلاح: إتاحة PreviewManager على window كما هو الحال مع AdminApi و Toast
+window.PreviewManager = PreviewManager;
